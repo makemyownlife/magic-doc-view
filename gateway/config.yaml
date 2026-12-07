@@ -20,9 +20,9 @@ redis:
   min_connections: 2
   connection_timeout: 5
 
-# 数据库配置（driver 切换：sqlite / mysql）
+# 数据库配置（默认 SQLite 嵌入式，零外部依赖；driver 切换 mysql 时取消下方 mysql 注释）
 database:
-  driver: mysql
+  driver: sqlite
   # SQLite 配置（driver=sqlite 时生效）
   sqlite:
     path: "data/docview.db"   # 数据库文件路径，父目录不存在时自动创建
@@ -32,20 +32,20 @@ database:
     acquire_timeout: 3  # 从连接池获取连接的超时时间（秒）
     idle_timeout: 60
   # MySQL 配置（driver=mysql 时必填；表结构 DDL 见 repository/schema.rs）
-  mysql:
-    host: "localhost"
-    port: 3306
-    username: "root"
-    password: "ilxw"
-    database: "magic_doc_view"
-    # MySQL 会话时区；sqlx 建连后执行 SET time_zone，固定 DEFAULT/ON UPDATE 的时间口径
-    timezone: "+08:00"
-    # 连接池配置
-    max_connections: 50
-    min_connections: 1
-    connect_timeout: 8
-    acquire_timeout: 3  # 从连接池获取连接的超时时间（秒），数据库关闭时快速失败
-    idle_timeout: 8
+  # mysql:
+  #   host: "localhost"
+  #   port: 3306
+  #   username: "root"
+  #   password: "ilxw"
+  #   database: "magic_doc_view"
+  #   # MySQL 会话时区；sqlx 建连后执行 SET time_zone，固定 DEFAULT/ON UPDATE 的时间口径
+  #   timezone: "+08:00"
+  #   # 连接池配置
+  #   max_connections: 50
+  #   min_connections: 1
+  #   connect_timeout: 8
+  #   acquire_timeout: 3  # 从连接池获取连接的超时时间（秒），数据库关闭时快速失败
+  #   idle_timeout: 8
 
 # 限流配置
 rate_limit:
