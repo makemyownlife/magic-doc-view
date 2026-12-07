@@ -1,0 +1,37 @@
+# CLAUDE.md
+
+文档预览服务：接收文档上传 → 转码 worker 转为可预览格式 → 签发预览地址。
+
+**本文档只做指针，详细内容以各 README 为准，分析代码前先读对应 README。**
+
+## 文档指针
+
+| 想了解 | 去看 |
+|--------|------|
+| 项目总览、任务流转、本地开发 | [README.md](README.md) |
+| gateway 架构（分层、core 组件、分层职责） | [gateway/README.md](gateway/README.md) |
+| worker 架构（消费循环、转码 TODO） | [worker/README.md](worker/README.md) |
+| 服务器部署（Docker 编排、启停脚本） | [deployment/README.md](deployment/README.md) |
+
+## 快速指针
+
+- **端口**：gateway `8094`，健康检查 `/health`
+- **队列**：Redis `docview:transcode:queue`（gateway RPUSH）→ worker BLPOP；失败任务落 `docview:transcode:dead`
+- **配置**：`gateway/config.yaml`、`worker/config.yaml`（默认读当前目录，`CONFIG_PATH` 可覆盖；gateway 的 database.driver 支持 `sqlite`/`mysql` 切换）
+- **表结构 DDL**：[gateway/src/repository/schema.rs](gateway/src/repository/schema.rs)
+- **LibreOffice 转码依赖**：[deployment/bin/install.sh](deployment/bin/install.sh)
+
+## 本地开发速查
+
+```bash
+./restart.sh          # 一键重启 gateway 并跟踪日志（./restart.sh stop 只停，./restart.sh log 只看日志）
+./stop.sh             # 停止 gateway
+cd worker && python main.py   # 启动转码 worker
+```
+
+开发日志在 `.dev-logs/`（gateway.log）。
+
+## 约定
+
+- 结构参考兄弟项目 `../douyin-assistant/`（gateway 骨架、deployment 布局、restart/stop.sh 均拷贝自它）
+- git commit 用中文、Conventional Commits 前缀（feat/chore/fix/doc）
