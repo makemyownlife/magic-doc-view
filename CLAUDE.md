@@ -12,6 +12,7 @@
 | gateway 架构（分层、core 组件、分层职责） | [gateway/README.md](gateway/README.md) |
 | worker 架构（消费循环、转码 TODO） | [worker/README.md](worker/README.md) |
 | 服务器部署（Docker 编排、启停脚本） | [deployment/README.md](deployment/README.md) |
+| 技术方案 / 参考项目实现分析 | [docs/](docs/)（`00` 开头编号排序） |
 
 ## 快速指针
 
