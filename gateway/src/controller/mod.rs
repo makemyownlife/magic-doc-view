@@ -1,0 +1,84 @@
+use axum::{
+    extract::{Request, State},
+    http::StatusCode,
+    middleware::Next,
+    response::{IntoResponse, Json, Response},
+    routing::get,
+    Router,
+};
+use tower_http::cors::{Any, CorsLayer};
+
+use crate::core::db_component::AppState;
+use crate::domain::result_enum::{CommonResult, ErrorCodeConstants};
+
+// ========== 日志中间件 ==========
+
+const SLOW_REQUEST_THRESHOLD_MS: u64 = 150;
+
+/// 请求日志中间件（记录所有请求的 URL，超过阈值打印耗时）
+async fn log_middleware(request: Request, next: Next) -> Response {
+    let method = request.method().clone();
+    let uri = request.uri().clone();
+
+    let start = std::time::Instant::now();
+
+    let response = next.run(request).await;
+
+    let elapsed = start.elapsed();
+    let elapsed_ms = elapsed.as_millis() as u64;
+    if elapsed_ms > SLOW_REQUEST_THRESHOLD_MS {
+        log::info!(
+            "API 请求 - 方法: {}, URL: {}, 耗时: {}ms",
+            method,
+            uri,
+            elapsed_ms
+        );
+    }
+
+    response
+}
+
+// ========== 公开接口 ==========
+
+// /health -> 健康检查接口
+async fn health_check() -> CommonResult<String> {
+    CommonResult::success("ok".to_string())
+}
+
+// /api/test -> 在 Redis 中设置一个值并返回（示例接口，验证 Redis 连通性）
+async fn helloworld(State(state): State<AppState>) -> CommonResult<String> {
+    let key = "test_key";
+    let value = "helloworld_value";
+    match state.redis.set(key, value).await {
+        Ok(_) => CommonResult::success(format!("已设置 Redis: {} = {}", key, value)),
+        Err(_) => CommonResult::error_with_code(&ErrorCodeConstants::INTERNAL_SERVER_ERROR),
+    }
+}
+
+// 404 响应（用于未匹配的路由）
+async fn not_found() -> impl IntoResponse {
+    (StatusCode::NOT_FOUND, Json(CommonResult::<()>::error(404, "接口不存在")))
+}
+
+/// 暴露一个 router，供 main 里挂载
+pub fn create_router(app_state: AppState) -> Router {
+    // 配置 CORS 跨域中间件
+    let cors = CorsLayer::new()
+        .allow_origin(Any) // 允许所有来源（生产环境建议指定具体域名）
+        .allow_methods(Any) // 允许所有 HTTP 方法
+        .allow_headers(Any); // 允许所有请求头
+
+    // ========== 创建路由 ==========
+    let app = Router::new()
+        // 健康检查接口
+        .route("/health", get(health_check))
+        // 示例接口
+        .route("/api/test", get(helloworld))
+        // 404 处理（处理所有未匹配的路由）
+        .fallback(not_found)
+        .with_state(app_state)
+        .layer(cors)
+        .layer(axum::middleware::from_fn(log_middleware));
+
+    app
+}

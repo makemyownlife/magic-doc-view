@@ -1,0 +1,42 @@
+version: '3.3'
+
+services:
+  mysql:
+    image: ${MYSQL_IMAGE:-mysql:5.7.36}
+    # 容器名必须叫 mysql：gateway config / admin prod 配置里主机名写死了 mysql
+    container_name: mysql
+    restart: unless-stopped
+
+    environment:
+      - TZ=Asia/Shanghai
+      # 仅在数据目录为空、首次初始化时生效；复用存量数据卷时以库内实际密码为准
+      - MYSQL_ROOT_PASSWORD=${MYSQL_ROOT_PASSWORD:-ilxw}
+      # 首次初始化时自动建库，init SQL 挂载后默认在此库执行
+      - MYSQL_DATABASE=magic_doc_view
+
+    ports:
+      - "${MYSQL_PORT:-3306}:3306"
+
+    volumes:
+      # 数据目录：存量服务器迁移时在 .env 里指向既有数据卷（如 /data/soft/mysql/data）
+      - ${MYSQL_DATA_DIR:-./data}:/var/lib/mysql
+      # 统一配置（字符集 utf8mb4 / 北京时间），见 conf/my.cnf
+      - ./conf:/etc/mysql/conf.d:ro
+      # 首次初始化 SQL（仅数据目录为空时执行），由 start.sh 从 docs/scripts 同步
+      - ./init:/docker-entrypoint-initdb.d:ro
+
+    networks:
+      - docview-shared
+
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p\"$$MYSQL_ROOT_PASSWORD\" --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+
+# 网络定义：与 gateway / admin 共用 docview-shared
+networks:
+  docview-shared:
+    name: docview-shared
+    driver: bridge

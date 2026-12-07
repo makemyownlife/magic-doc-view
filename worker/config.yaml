@@ -1,0 +1,23 @@
+# worker 配置
+name: doc-view-worker
+environment: dev
+
+# Redis 配置（转码任务队列所在实例，与 gateway 共用）
+redis:
+  host: "127.0.0.1"
+  port: 6379
+  db: 10
+  # password: ""
+
+# 队列配置
+queue:
+  transcode_queue: "docview:transcode:queue"   # gateway RPUSH / worker BLPOP
+  dead_queue: "docview:transcode:dead"         # 失败任务死信队列
+  concurrency: 2                               # 并发转码任务数
+  poll_timeout: 5                              # BLPOP 超时（秒）
+
+# 转码工作目录（中间产物）
+work_dir: "./tmp"
+
+# 日志级别
+log_level: "INFO"

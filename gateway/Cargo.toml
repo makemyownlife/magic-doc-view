@@ -1,0 +1,28 @@
+[package]
+name = "doc-view-gateway"
+version = "0.1.0"
+edition = "2021"
+authors = ["zhangyong"]
+description = "Magic doc view gateway service"
+license = "MIT"
+
+[dependencies]
+tokio = { version = "1.35", features = ["full"] }
+anyhow = "1.0"
+log = "0.4"
+log4rs = { version = "1.2", features = ["compound_policy", "rolling_file_appender", "fixed_window_roller", "time_trigger"] }
+axum = { version = "0.8.8", features = ["multipart"] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+serde_yaml = "0.9"
+redis = { version = "0.27", features = ["aio", "tokio-comp"] }
+deadpool-redis = "0.14"
+# 与 deadpool-redis 0.14 内部的 redis 0.24 同版本实例，开启 script feature 供 Lua 脚本锁使用
+redis24 = { package = "redis", version = "0.24", features = ["script"] }
+# PubSub 消息流遍历（lock_component 看门狗订阅使用）
+futures-util = "0.3"
+urlencoding = "2.1"
+sea-orm = { version = "2.0.0-rc.35", features = ["sqlx-mysql", "runtime-tokio-rustls", "macros"] }
+tower-http = { version = "0.6", features = ["cors"] }
+tower = "0.5"
+tokio-cron-scheduler = "0.10"

@@ -1,0 +1,71 @@
+# magic-doc-view 服务器部署包
+
+四个组件（mysql / redis / gateway / worker）的 Docker 编排与启停脚本。每个子目录自包含，可整包拷到服务器，也可单独使用某个组件。结构参考 `douyin-assistant/deployment`。
+
+## 目录结构
+
+```
+deployment/
+├── README.md            # 本文件
+├── bin/
+│   └── install.sh       # LibreOffice 安装脚本（RedHat/Ubuntu，worker 转码依赖）
+├── mysql/               # 数据库（gateway 与 worker 共用 magic_doc_view 库）
+│   ├── docker-compose.yml
+│   ├── conf/my.cnf      # utf8mb4 + 北京时间
+│   ├── init/            # 首次初始化 SQL（可选，仅数据目录为空时执行）
+│   ├── .env.example     # 镜像版本 / root 密码 / 端口 / 数据目录
+│   └── start.sh / stop.sh / restart.sh / status.sh
+├── redis/               # 缓存与转码任务队列（gateway RPUSH / worker BLPOP）
+│   ├── docker-compose.yml
+│   ├── .env.example
+│   └── start.sh / stop.sh / restart.sh / status.sh
+├── gateway/             # Rust 网关（源码在仓库 gateway/）
+│   ├── build.sh / deploy.sh    # 开发机侧：构建镜像 / 推送到云服务器
+│   ├── docker-compose.yml / config/config.yaml
+│   └── start.sh / stop.sh / restart.sh / status.sh / log.sh
+└── worker/              # Python 转码 worker（源码在仓库 worker/，镜像内置 LibreOffice）
+    ├── build.sh
+    ├── Dockerfile / docker-compose.yml / config/config.yaml
+    └── start.sh / stop.sh / restart.sh / status.sh / log.sh
+```
+
+## 组件一览
+
+| 子目录 | 容器名 | 对外端口 | 镜像 | 账号 |
+|--------|--------|----------|------|------|
+| mysql | `mysql` | 3306 | mysql:5.7.36（.env 可改） | root / ilxw |
+| redis | `my-redis` | 6379 | redis:7.2（.env 可改） | 密码 123456 |
+| gateway | `doc-view-gateway` | 8094 | doc-view-gateway:1.0.0-amd64 | — |
+| worker | `doc-view-worker` | — | doc-view-worker:1.0.0-amd64 | — |
+
+> **容器名不可改**：gateway 的 `config/config.yaml` 和 worker 的 `config/config.yaml` 里数据库 / Redis 主机名写死了 `mysql` / `my-redis`，靠 `docview-shared` 网络按容器名解析。
+
+## 快速开始（全新服务器）
+
+1. 整包上传本目录到服务器（如 `/data/deployment`）
+2. `cd mysql && cp .env.example .env`（按需修改）&& `./start.sh`
+   - 首次启动（数据目录为空）自动建库 `magic_doc_view`；建表 SQL 放 `init/` 下（可选）
+3. `cd ../redis && ./start.sh`
+4. gateway / worker 不在本包直接 start：由开发机 `deploy.sh` / `build.sh` + `deploy.sh` 推送（见下节），推完后服务器上 `/data/service/<服务名>/` 下同样有一套 start/stop 脚本
+
+日常启停一律进对应子目录：`./start.sh` / `./restart.sh` / `./stop.sh`（查看状态 `./status.sh`，gateway/worker 日志 `./log.sh`）。
+
+## 构建与发布（开发机 → 服务器）
+
+```bash
+# gateway（Rust，先编译再构建镜像，支持跨平台）
+cd gateway && ./build.sh -p amd64 && ./deploy.sh -m full
+
+# worker（Python + LibreOffice 镜像）
+cd worker && ./build.sh -p amd64 && ./deploy.sh
+```
+
+- 目标服务器在 deploy.sh 顶部配置（需先配好 SSH 密钥认证）
+- 服务器侧目录：`/data/service/doc-view-gateway`、`/data/service/doc-view-worker`，各有一套 start/stop/restart/status 脚本
+- gateway / worker 连接的 mysql / redis 地址已对齐容器名（`mysql` / `my-redis`），同网络互通
+
+## 网络与数据
+
+- 全部容器加入 `docview-shared` bridge 网络，容器间用容器名互访；宿主机端口见组件一览
+- mysql / redis 数据落各自子目录 `data/`（.env 可指向任意主机路径），`stop.sh` / `down` 不动数据
+- gateway / worker 的运行配置在各子目录 `config/` 内（随包入库，服务器端由 deploy.sh 覆盖更新）

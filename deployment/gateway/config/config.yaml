@@ -1,0 +1,41 @@
+# 应用配置（部署版：数据库/Redis 主机名走 docview-shared 网络的容器名）
+app:
+  name: doc-view-gateway
+  version: "0.1.0"
+  environment: prod
+
+# 服务配置
+server:
+  host: "0.0.0.0"
+  port: 8094
+
+# Redis 配置（my-redis 为容器名，与 deployment/redis 编排对齐）
+redis:
+  host: "my-redis"
+  port: 6379
+  database: 10
+  password: "123456"
+  max_connections: 10
+  min_connections: 2
+  connection_timeout: 5
+
+# MySQL 配置（mysql 为容器名，与 deployment/mysql 编排对齐）
+database:
+  mysql:
+    host: "mysql"
+    port: 3306
+    username: "root"
+    password: "ilxw"
+    database: "magic_doc_view"
+    timezone: "+08:00"
+    max_connections: 50
+    min_connections: 1
+    connect_timeout: 8
+    acquire_timeout: 3
+    idle_timeout: 8
+
+# 限流配置
+rate_limit:
+  scenes:
+    upload: 1
+    preview: 10

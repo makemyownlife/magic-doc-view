@@ -1,0 +1,19 @@
+# worker 配置（部署版：Redis 主机名走 docview-shared 网络的容器名）
+name: doc-view-worker
+environment: prod
+
+redis:
+  host: "my-redis"
+  port: 6379
+  db: 10
+  password: "123456"
+
+queue:
+  transcode_queue: "docview:transcode:queue"
+  dead_queue: "docview:transcode:dead"
+  concurrency: 2
+  poll_timeout: 5
+
+work_dir: "./tmp"
+
+log_level: "INFO"
