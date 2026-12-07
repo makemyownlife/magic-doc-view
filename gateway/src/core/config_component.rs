@@ -7,6 +7,7 @@ pub struct AppConfig {
     pub app: App,
     pub server: Server,
     pub redis: Redis,
+    #[serde(default)]
     pub database: Database,
     pub rate_limit: RateLimit,
 }
@@ -91,9 +92,126 @@ impl Redis {
     }
 }
 
+/// 数据库配置
+///
+/// 默认 SQLite（嵌入式，零外部依赖）；`driver` 切换到 mysql 时必须补全 `mysql` 配置。
+/// 两种驱动共用 Sea-ORM 的 `DatabaseConnection`，上层代码无感知。
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct Database {
-    pub mysql: MySql,
+    /// 数据库驱动：sqlite（默认）/ mysql
+    #[serde(default = "default_database_driver")]
+    pub driver: String,
+    /// SQLite 配置（driver=sqlite 时生效；全部字段有默认值，可整段省略）
+    #[serde(default = "default_sqlite_config")]
+    pub sqlite: Sqlite,
+    /// MySQL 配置（driver=mysql 时必填）
+    #[serde(default)]
+    pub mysql: Option<MySql>,
+}
+
+/// 整段省略 database 时也默认 SQLite（driver 不能是空字符串，故手动实现）
+impl Default for Database {
+    fn default() -> Self {
+        Database {
+            driver: default_database_driver(),
+            sqlite: default_sqlite_config(),
+            mysql: None,
+        }
+    }
+}
+
+fn default_database_driver() -> String {
+    "sqlite".to_string()
+}
+
+fn default_sqlite_config() -> Sqlite {
+    Sqlite::default()
+}
+
+impl Database {
+    /// 按当前 driver 构建数据库连接 URL
+    pub fn build_url(&self) -> anyhow::Result<String> {
+        match self.driver.as_str() {
+            "sqlite" => self.sqlite.build_url(),
+            "mysql" => self
+                .mysql
+                .as_ref()
+                .ok_or_else(|| {
+                    anyhow::anyhow!("database.driver=mysql 但缺少 database.mysql 配置")
+                })?
+                .build_url(),
+            other => anyhow::bail!("不支持的 database.driver: {other}（可选: sqlite / mysql）"),
+        }
+    }
+
+    /// 当前驱动的连接池参数：(max_connections, connect_timeout, acquire_timeout, idle_timeout)
+    pub fn pool_config(&self) -> (u32, u64, u64, u64) {
+        match self.driver.as_str() {
+            "sqlite" => (
+                self.sqlite.max_connections,
+                self.sqlite.connect_timeout,
+                self.sqlite.acquire_timeout,
+                self.sqlite.idle_timeout,
+            ),
+            // driver=mysql 但缺配置时此处给 0，最终由 build_url 报错拦截
+            _ => {
+                let mysql = self.mysql.as_ref();
+                (
+                    mysql.map(|m| m.max_connections).unwrap_or(0),
+                    mysql.map(|m| m.connect_timeout).unwrap_or(0),
+                    mysql.map(|m| m.acquire_timeout).unwrap_or(0),
+                    mysql.map(|m| m.idle_timeout).unwrap_or(0),
+                )
+            }
+        }
+    }
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone)]
+pub struct Sqlite {
+    /// 数据库文件路径（父目录不存在时自动创建）
+    #[serde(default = "default_sqlite_path")]
+    pub path: String,
+    #[serde(default = "default_sqlite_max_connections")]
+    pub max_connections: u32,
+    pub connect_timeout: u64,
+    pub acquire_timeout: u64,
+    pub idle_timeout: u64,
+}
+
+fn default_sqlite_path() -> String {
+    "data/docview.db".to_string()
+}
+
+fn default_sqlite_max_connections() -> u32 {
+    10
+}
+
+impl Default for Sqlite {
+    fn default() -> Self {
+        Sqlite {
+            path: default_sqlite_path(),
+            max_connections: default_sqlite_max_connections(),
+            connect_timeout: 8,
+            acquire_timeout: 3,
+            idle_timeout: 60,
+        }
+    }
+}
+
+impl Sqlite {
+    /// 构建 SQLite 连接 URL。
+    ///
+    /// `mode=rwc` 表示文件不存在时自动创建；sqlx 不会创建父目录，这里先建好。
+    /// SQLite 没有会话时区概念，时间口径由 Rust 侧 `now_cn()` 生成后写入保证。
+    pub fn build_url(&self) -> anyhow::Result<String> {
+        if let Some(parent) = std::path::Path::new(&self.path).parent() {
+            if !parent.as_os_str().is_empty() {
+                std::fs::create_dir_all(parent)?;
+            }
+        }
+        Ok(format!("sqlite://{}?mode=rwc", self.path))
+    }
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
@@ -238,5 +356,72 @@ mod tests {
 
         let error = mysql.build_url().unwrap_err();
         assert!(error.to_string().contains("固定为 +08:00"));
+    }
+
+    fn sample_mysql() -> MySql {
+        MySql {
+            host: "localhost".to_string(),
+            port: 3306,
+            username: "root".to_string(),
+            password: "ilxw".to_string(),
+            database: "magic_doc_view".to_string(),
+            timezone: "+08:00".to_string(),
+            max_connections: 50,
+            min_connections: 1,
+            connect_timeout: 8,
+            acquire_timeout: 3,
+            idle_timeout: 8,
+        }
+    }
+
+    #[test]
+    fn test_sqlite_build_url_creates_parent_dir() {
+        let base = std::env::temp_dir().join("docview-config-test");
+        let path = base.join("nested/sub/test.db");
+        let sqlite = Sqlite {
+            path: path.to_string_lossy().to_string(),
+            ..Sqlite::default()
+        };
+
+        // 清掉历史运行残留，保证父目录从"不存在"开始
+        let _ = std::fs::remove_dir_all(&base);
+        assert!(!path.parent().unwrap().exists());
+        let url = sqlite.build_url().unwrap();
+        assert!(url.ends_with("?mode=rwc"));
+        assert!(url.starts_with("sqlite://"));
+        assert!(path.parent().unwrap().exists());
+    }
+
+    #[test]
+    fn test_database_driver_dispatch() {
+        let mut db = Database {
+            driver: "sqlite".to_string(),
+            sqlite: Sqlite::default(),
+            mysql: Some(sample_mysql()),
+        };
+        assert!(db.build_url().unwrap().starts_with("sqlite://"));
+
+        db.driver = "mysql".to_string();
+        assert!(db.build_url().unwrap().starts_with("mysql://"));
+
+        // 不支持的 driver 快速失败
+        db.driver = "oracle".to_string();
+        let error = db.build_url().unwrap_err();
+        assert!(error.to_string().contains("不支持的 database.driver"));
+
+        // driver=mysql 但缺少 mysql 配置时快速失败
+        db.driver = "mysql".to_string();
+        db.mysql = None;
+        let error = db.build_url().unwrap_err();
+        assert!(error.to_string().contains("缺少 database.mysql"));
+    }
+
+    #[test]
+    fn test_default_driver_is_sqlite() {
+        // 配置文件里完全省略 database 段时，默认走 SQLite 且全部字段有默认值
+        let config: AppConfig = serde_yaml::from_str("app: {name: t, version: \"0\", environment: dev}\nserver: {host: \"0.0.0.0\", port: 1}\nredis: {password: null}\nrate_limit: {}").unwrap();
+        assert_eq!(config.database.driver, "sqlite");
+        assert_eq!(config.database.sqlite.path, "data/docview.db");
+        assert!(config.database.build_url().unwrap().starts_with("sqlite://"));
     }
 }

@@ -19,20 +19,28 @@ redis:
   min_connections: 2
   connection_timeout: 5
 
-# MySQL 配置（mysql 为容器名，与 deployment/mysql 编排对齐）
+# 数据库配置（默认 SQLite 嵌入式，落盘路径需挂载持久化；driver 切换 mysql 时取消下方注释）
 database:
-  mysql:
-    host: "mysql"
-    port: 3306
-    username: "root"
-    password: "ilxw"
-    database: "magic_doc_view"
-    timezone: "+08:00"
-    max_connections: 50
-    min_connections: 1
+  driver: sqlite
+  sqlite:
+    path: "data/docview.db"   # 父目录不存在时自动创建，容器内需挂卷持久化
+    max_connections: 10
     connect_timeout: 8
     acquire_timeout: 3
-    idle_timeout: 8
+    idle_timeout: 60
+  # MySQL 配置（mysql 为容器名，与 deployment/mysql 编排对齐）
+  # mysql:
+  #   host: "mysql"
+  #   port: 3306
+  #   username: "root"
+  #   password: "ilxw"
+  #   database: "magic_doc_view"
+  #   timezone: "+08:00"
+  #   max_connections: 50
+  #   min_connections: 1
+  #   connect_timeout: 8
+  #   acquire_timeout: 3
+  #   idle_timeout: 8
 
 # 限流配置
 rate_limit:

@@ -1,13 +1,16 @@
 use sea_orm::{Database, DatabaseConnection};
 use std::sync::Arc;
 
-/// MySQL 数据库客户端
+/// 数据库客户端（SQLite / MySQL 通用，由 URL 决定后端）
 pub struct DbComponent {
     conn: DatabaseConnection,
 }
 
 impl DbComponent {
     /// 创建新的数据库客户端
+    ///
+    /// `url` 按驱动传 `sqlite://...?mode=rwc` 或 `mysql://...`，
+    /// Sea-ORM 会根据 URL scheme 与编译启用的 sqlx 后端路由。
     pub async fn new(
         url: &str,
         max_connections: u32,
@@ -64,10 +67,27 @@ mod tests {
     use super::*;
 
     #[tokio::test]
-    #[ignore] // 需要真实的数据库连接才能运行
-    async fn test_db_component() {
+    #[ignore] // 需要真实的 MySQL 连接才能运行
+    async fn test_mysql_db_component() {
         let url = "mysql://root:password@localhost:3306/test_db?timezone=%2B08%3A00";
         let client = DbComponent::new(url, 10, 8, 3, 8).await;
         assert!(client.is_ok());
+    }
+
+    #[tokio::test]
+    async fn test_sqlite_db_component() {
+        // SQLite 嵌入式，无需外部服务；mode=rwc 自动建库文件
+        let dir = std::env::temp_dir().join("docview-db-component-test");
+        std::fs::create_dir_all(&dir).unwrap();
+        let url = format!("sqlite://{}/test.db?mode=rwc", dir.display());
+
+        let client = DbComponent::new(&url, 5, 8, 3, 60).await;
+        assert!(client.is_ok());
+
+        // 连接可执行简单查询
+        use sea_orm::ConnectionTrait;
+        let conn = client.unwrap().into_connection();
+        let executed = conn.execute_unprepared("SELECT 1").await;
+        assert!(executed.is_ok());
     }
 }

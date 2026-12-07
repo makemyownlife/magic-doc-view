@@ -22,7 +22,11 @@ redis24 = { package = "redis", version = "0.24", features = ["script"] }
 # PubSub 消息流遍历（lock_component 看门狗订阅使用）
 futures-util = "0.3"
 urlencoding = "2.1"
-sea-orm = { version = "2.0.0-rc.35", features = ["sqlx-mysql", "runtime-tokio-rustls", "macros"] }
+# 默认 SQLite（嵌入式零依赖），driver 可切换 MySQL；两个后端共存由配置选择
+# 精确钉 2.0.0-rc.35：2.0.x 正式版要求 rustc ≥1.94，当前工具链 1.93.1 不满足
+sea-orm = { version = "=2.0.0-rc.35", features = ["sqlx-sqlite", "sqlx-mysql", "runtime-tokio-rustls", "macros"] }
 tower-http = { version = "0.6", features = ["cors"] }
 tower = "0.5"
 tokio-cron-scheduler = "0.10"
+# lock_component 分布式锁实例 ID 生成
+uuid = { version = "1", features = ["v4"] }

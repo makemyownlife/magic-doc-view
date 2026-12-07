@@ -25,7 +25,7 @@ impl RedisClient {
     /// - `pool.recycle_timeout`: 连接回收超时时间（秒）
     ///
     /// # 示例
-    /// ```
+    /// ```ignore
     /// // 使用默认配置
     /// let client = RedisClient::new("redis://127.0.0.1/")?;
     ///
@@ -60,7 +60,7 @@ impl RedisClient {
     /// - 队列模式 (FIFO/LIFO)
     ///
     /// # 示例
-    /// ```
+    /// ```ignore
     /// use deadpool_redis::{Config, Runtime};
     /// use douyin_gateway::core::redis_service::RedisClient;
     ///

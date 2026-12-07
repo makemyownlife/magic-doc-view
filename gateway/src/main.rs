@@ -2,6 +2,14 @@ use crate::core::logging_component::setup_logging;
 use axum::Router;
 use std::net::SocketAddr;
 
+// 模块声明（bin 与 lib 各自编译一遍源码树）
+mod controller;
+mod core;
+mod domain;
+mod job;
+mod repository;
+mod service;
+
 // anyhow: Rust 错误处理库，提供 Result 类型别名和便捷的错误处理宏
 async fn run() -> anyhow::Result<()> {
     // 初始化基础组件
@@ -29,22 +37,30 @@ async fn start_services() -> anyhow::Result<()> {
     let redis = std::sync::Arc::new(redis_client);
     log::info!("Redis client initialized");
 
-    // 初始化 MySQL 数据库连接
-    let mysql_url = config.database.mysql.build_url()?;
+    // 初始化数据库连接（默认 SQLite 嵌入式；driver 可切换 MySQL）
+    let db_url = config.database.build_url()?;
+    let (max_conn, connect_timeout, acquire_timeout, idle_timeout) = config.database.pool_config();
     let db_client = core::db_component::DbComponent::new(
-        &mysql_url,
-        config.database.mysql.max_connections,
-        config.database.mysql.connect_timeout,
-        config.database.mysql.acquire_timeout,
-        config.database.mysql.idle_timeout,
+        &db_url,
+        max_conn,
+        connect_timeout,
+        acquire_timeout,
+        idle_timeout,
     )
     .await?;
     let db = db_client.into_connection();
-    log::info!(
-        "MySQL database connected: {}, session timezone: {}",
-        config.database.mysql.database,
-        config.database.mysql.timezone
-    );
+    if config.database.driver == "mysql" {
+        log::info!(
+            "MySQL database connected: {}, session timezone: {}",
+            config.database.mysql.as_ref().map(|m| m.database.as_str()).unwrap_or(""),
+            config.database.mysql.as_ref().map(|m| m.timezone.as_str()).unwrap_or("")
+        );
+    } else {
+        log::info!("SQLite database connected: {}", config.database.sqlite.path);
+    }
+
+    // 初始化表结构（SQLite 无外部建表环节，启动时 CREATE TABLE IF NOT EXISTS）
+    repository::schema::init_schema(db.as_ref(), &config.database.driver).await?;
 
     // 初始化定时任务（依赖数据库与 Redis 连接，置于建连之后）
     job::init_jobs(db.clone(), redis.clone());
