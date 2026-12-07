@@ -6,6 +6,12 @@ authors = ["zhangyong"]
 description = "Magic doc view gateway service"
 license = "MIT"
 
+# package 名保持 doc-view-gateway（lib crate 名 doc_view_gateway 不变），只把二进制名改成 gateway
+# 产物: target/{debug,release}/gateway；引用该路径的地方见 Dockerfile、restart.sh、stop.sh、deployment/gateway/{build,deploy}.sh
+[[bin]]
+name = "gateway"
+path = "src/main.rs"
+
 [dependencies]
 tokio = { version = "1.35", features = ["full"] }
 anyhow = "1.0"

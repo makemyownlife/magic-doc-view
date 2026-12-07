@@ -33,7 +33,7 @@ IMAGE_VERSION="${IMAGE_VERSION:-1.0.0}"
 
 # BINARY_FILE: 编译后的 Rust 二进制文件路径
 #              用于 Docker 镜像构建时拷贝到容器中
-BINARY_FILE="target/release/doc-view-gateway"
+BINARY_FILE="target/release/gateway"
 
 # COMPOSE_SERVICE: docker-compose.yml 中定义的服务名称
 #                  用于 docker compose 命令操作服务

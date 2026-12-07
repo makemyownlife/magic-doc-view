@@ -37,7 +37,7 @@ stop_by_port() {
 stop_service() {
   stop_by_port "gateway" "$GATEWAY_PORT"
   # 兜底清理 gateway 二进制进程（cargo run 父进程会随子进程退出）
-  pkill -f "target/debug/doc-view-gateway" 2>/dev/null
+  pkill -f "target/debug/gateway" 2>/dev/null
 }
 
 TARGET="${1:-all}"

@@ -27,7 +27,7 @@ RUN apt-get update && apt-get install -y \
     curl \
     && rm -rf /var/lib/apt/lists/*
 
-COPY --from=builder /app/target/release/doc-view-gateway /usr/local/bin/doc-view-gateway
+COPY --from=builder /app/target/release/gateway /usr/local/bin/gateway
 
 # 配置文件（默认配置，可被挂载覆盖）
 COPY config.yaml /app/config.yaml
@@ -39,4 +39,4 @@ EXPOSE 8094
 
 ENV RUST_LOG=info
 
-CMD ["doc-view-gateway"]
+CMD ["gateway"]
