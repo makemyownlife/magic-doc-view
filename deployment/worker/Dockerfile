@@ -37,6 +37,12 @@ RUN sed -i 's@deb.debian.org@mirrors.tuna.tsinghua.edu.cn@g' /etc/apt/sources.li
 
 ENV TZ=Asia/Shanghai LANG=zh_CN.UTF-8 LC_ALL=zh_CN.UTF-8
 
+# 自带字体投放点（做法同 kkFileView 的 docker/kkfileview-base/fonts）：
+# 把 apt 装不到的字体文件（TTF/TTC/OTF，如宋体/黑体/微软雅黑等）放进 worker/fonts/，
+# 重新构建即可生效；目录为空时此层无影响。单独成层，加字体不会使上方 apt 层失效
+COPY fonts/ /usr/share/fonts/chinese/
+RUN fc-cache -fv
+
 # 先拷贝依赖清单，充分利用 Docker 缓存
 COPY requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt -i https://pypi.tuna.tsinghua.edu.cn/simple
