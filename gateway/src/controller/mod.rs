@@ -3,13 +3,15 @@ use axum::{
     http::StatusCode,
     middleware::Next,
     response::{IntoResponse, Json, Response},
-    routing::get,
+    routing::{get, post},
     Router,
 };
 use tower_http::cors::{Any, CorsLayer};
 
 use crate::core::db_component::AppState;
 use crate::domain::result_enum::{CommonResult, ErrorCodeConstants};
+
+pub mod doc_controller;
 
 // ========== 日志中间件 ==========
 
@@ -74,6 +76,11 @@ pub fn create_router(app_state: AppState) -> Router {
         .route("/health", get(health_check))
         // 示例接口
         .route("/api/test", get(helloworld))
+        // 文档预览链路
+        .route("/api/doc/tasks", post(doc_controller::create_task))
+        .route("/api/doc/tasks/{task_id}", get(doc_controller::query_task))
+        .route("/preview/{task_id}", get(doc_controller::preview_page))
+        .route("/api/doc/files/{task_id}", get(doc_controller::download_file))
         // 404 处理（处理所有未匹配的路由）
         .fallback(not_found)
         .with_state(app_state)

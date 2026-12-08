@@ -1,4 +1,7 @@
 //! 业务逻辑层（Service）
 //!
 //! 只保留业务逻辑，数据库访问一律走 repository 层。
-//! TODO: 按模块补充（如文档上传、转码任务下发、预览地址签发等）。
+
+pub mod doc_task_service;
+pub mod preview_sign_service;
+pub mod url_validator;

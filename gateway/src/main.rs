@@ -73,8 +73,15 @@ async fn start_services() -> anyhow::Result<()> {
     let rate_limiter = std::sync::Arc::new(rate_limiter);
     log::info!("Rate limiter initialized with scenes: {:?}", config.rate_limit.scenes);
 
+    // 文档预览业务配置：产物目录不存在时创建（本地/线上通吃）
+    std::fs::create_dir_all(&config.doc.output_dir)?;
+    if config.doc.preview.sign_secret == "dev-only-secret-change-me" {
+        log::warn!("doc.preview.sign_secret 仍为开发默认值，生产部署必须更换");
+    }
+    let doc_config = std::sync::Arc::new(config.doc.clone());
+
     // 创建应用状态
-    let app_state = core::db_component::AppState::new(redis, db, rate_limiter);
+    let app_state = core::db_component::AppState::new(redis, db, rate_limiter, doc_config);
 
     // 挂载 controller 提供的所有路由
     let app: Router = controller::create_router(app_state);
@@ -85,7 +92,13 @@ async fn start_services() -> anyhow::Result<()> {
         .unwrap();
     log::info!("HTTP server listening on {}", addr);
 
-    axum::serve(tokio::net::TcpListener::bind(addr).await?, app).await?;
+    // into_make_service_with_connect_info 使 handler 可提取 ConnectInfo<SocketAddr>
+    // （限流场景用客户端 IP 作 user_id）
+    axum::serve(
+        tokio::net::TcpListener::bind(addr).await?,
+        app.into_make_service_with_connect_info::<SocketAddr>(),
+    )
+    .await?;
     Ok(())
 }
 
