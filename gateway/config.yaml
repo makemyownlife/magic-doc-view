@@ -14,7 +14,7 @@ redis:
   host: "127.0.0.1"
   port: 6379
   database: 10
-  password: "123456"  # 本地 docker redis（deployment/redis 容器）的密码
+  # password: ""  # 无密码时留空或注释即可
   # 连接池配置
   max_connections: 10
   min_connections: 2

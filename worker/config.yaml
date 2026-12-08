@@ -7,7 +7,7 @@ redis:
   host: "127.0.0.1"
   port: 6379
   db: 10
-  password: "123456"  # 本地 docker redis（deployment/redis 容器）的密码
+  # password: ""
 
 # 队列配置
 queue:
