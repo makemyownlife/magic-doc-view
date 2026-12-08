@@ -47,11 +47,16 @@ if [ "$RUNNING" -gt 0 ]; then
     fi
 fi
 
-# 启动服务
+# 启动服务（Docker Desktop 偶发网络/挂载瞬时抖动，失败自动重试一次）
 echo -e "${YELLOW}启动 Doc View Worker 服务...${NC}"
 if ! docker compose up -d; then
-    echo -e "${RED}错误: 容器启动失败，可执行 ./log.sh 查看历史日志${NC}"
-    exit 1
+    echo -e "${YELLOW}启动失败，3 秒后重试一次...${NC}"
+    sleep 3
+    if ! docker compose up -d; then
+        echo -e "${RED}错误: 容器启动失败，可执行 ./log.sh 查看历史日志${NC}"
+        exit 1
+    fi
+    echo -e "${GREEN}✓ 重试成功${NC}"
 fi
 
 # 等待启动并确认容器真的在运行

@@ -6,9 +6,9 @@
 
 | 目录 | 来源 | 参考价值 |
 |------|------|----------|
-| `kkFileView/` | 上游 github.com/yidianxinan/kkFileView 的 **v5.0.3** 源码包（Spring Boot，Apache-2.0） | 文档在线预览的成熟实现：格式支持清单、LibreOffice（jodconverter-local）转码链路、POI 处理 Office、预览地址签发与缓存、水印等。对应本项目 gateway 的「上传 → 转码 worker → 签发预览地址」链路设计 |
+| `kkFileView/` | 上游 github.com/yidianxinan/kkFileView 的 **v4.4.0** 源码包（Spring Boot，Apache-2.0；`pom.xml` 版本 4.4.0，jodconverter 4.4.6，内置 LibreOffice 7.5.3） | 文档在线预览的成熟实现：格式支持清单、LibreOffice（jodconverter-local）转码链路、POI 处理 Office、预览地址签发与缓存、水印等。对应本项目 gateway 的「上传 → 转码 worker → 签发预览地址」链路设计 |
 
-本地这份是从 `~/Downloads/kkFileView-5.0.3` 拷贝过来的**源码快照**（约 972M，**不含 `.git`**，无法 `git log` / 对照上游历史）。需要看历史或与上游 diff 时再单独 clone：
+本地这份是**源码快照**（**不含 `.git`**，无法 `git log` / 对照上游历史）。需要看历史或与上游 diff 时再单独 clone：
 
 ```bash
 git clone --depth 1 https://github.com/yidianxinan/kkFileView.git references/kkFileView

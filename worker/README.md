@@ -123,3 +123,14 @@ python -m unittest discover -s tests -v          # 单元测试
 ## 转码依赖
 
 部署镜像 Dockerfile 参考 kkFileView 的 base 镜像做法，内置 `libreoffice-nogui`（无 GUI 栈服务器变体）+ 中文字体（noto/wqy/arphic/liberation）+ `zh_CN.UTF-8` locale。本地 macOS 无 soffice 时仅能验 PDF 直通链路。
+
+与 kkFileView v4.4.0（`references/kkFileView`）的对照：
+
+| | kkFileView v4.4.0 | 本项目 worker |
+|---|---|---|
+| 基础镜像 | `ubuntu:24.04` | `python:3.11-slim`（Debian 13） |
+| 安装方式 | `apt install libreoffice-nogui`，不锁版本 | 同样 apt 安装，不锁版本 |
+| LibreOffice | 7.5.3（随发行版，v4.3.0 changelog 记录） | 26.8.x（随 Debian 13，容器内 `soffice --version` 实测） |
+| 驱动方式 | jodconverter-local 4.4.6（进程内 soffice.bin） | `soffice --headless --convert-to pdf` 命令行 |
+
+两边装法相同，版本差异来自基础镜像的发行版不同；均不锁定版本，跟随发行版包升级。
