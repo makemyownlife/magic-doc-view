@@ -99,7 +99,7 @@ GET /onlinePreview?url=xxx          (OnlinePreviewController.java:66)
 
 ## 六、对 magic-doc-view 的启示
 
-1. **Office→PDF 选 LibreOffice 是共识**：kkFileView 数年的生产打磨都压在 jodconverter + soffice.bin 上。我们 worker 用 Python，对应做法是 `soffice --headless --convert-to pdf` 命令行（deployment/bin/install.sh 已装依赖），但要把它验证过的参数抄过来：任务超时 5m 量级、转换进程定期重启、启动前清理僵尸 soffice 进程。
+1. **Office→PDF 选 LibreOffice 是共识**：kkFileView 数年的生产打磨都压在 jodconverter + soffice.bin 上。我们 worker 用 Python，对应做法是 `soffice --headless --convert-to pdf` 命令行（部署镜像已内置依赖，见 deployment/worker/Dockerfile），但要把它验证过的参数抄过来：任务超时 5m 量级、转换进程定期重启、启动前清理僵尸 soffice 进程。
 2. **能不转码就不转码**：xlsx/csv 走前端 luckysheet 直读（它的 web 旁路）、PDF 直接 pdf.js、长尾格式全靠前端库。我们 worker 初期只需覆盖 Office→PDF + 已有 PDF 直通，其余格式让前端渲染，转码面最小化。
 3. **架构上我们已经更先进**：它首次预览同步转换会卡请求线程；我们 gateway 收上传后入队、worker 异步转、签发地址，天然解耦。它值得抄的是**队列外的细节**：失败重试 sleep、转换结果缓存键设计（我们用文件 ID 比它的原始文件名更稳）、按进程任务数重启 LibreOffice。
 4. **不要学的部分**：缓存清理全量删目录、预览地址无鉴权、单线程消费无死信队列——我们已有 `docview:transcode:dead`，别退回去。

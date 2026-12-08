@@ -20,7 +20,7 @@
 - **队列**：Redis `docview:transcode:queue`（gateway RPUSH）→ worker BLPOP；失败任务落 `docview:transcode:dead`
 - **配置**：`gateway/config.yaml`、`worker/config.yaml`（默认读当前目录，`CONFIG_PATH` 可覆盖；gateway 的 database.driver 支持 `sqlite`/`mysql` 切换）
 - **表结构 DDL**：[gateway/src/repository/schema.rs](gateway/src/repository/schema.rs)
-- **LibreOffice 转码依赖**：[deployment/bin/install.sh](deployment/bin/install.sh)
+- **LibreOffice 转码依赖**：[deployment/worker/Dockerfile](deployment/worker/Dockerfile)（已内置镜像，含中文字体与中文 locale）
 
 ## 本地开发速查
 

@@ -7,8 +7,6 @@
 ```
 deployment/
 ├── README.md            # 本文件
-├── bin/
-│   └── install.sh       # LibreOffice 安装脚本（RedHat/Ubuntu，worker 转码依赖）
 ├── mysql/               # 数据库（gateway 与 worker 共用 magic_doc_view 库）
 │   ├── docker-compose.yml
 │   ├── conf/my.cnf      # utf8mb4 + 北京时间
