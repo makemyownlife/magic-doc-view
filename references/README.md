@@ -6,15 +6,19 @@
 
 | 目录 | 来源 | 参考价值 |
 |------|------|----------|
-| `kkFileView/` | git@github.com:makemyownlife/kkFileView.git（fork 自 github.com/yidianxinan/kkFileView，v4.4.0，Spring Boot，Apache-2.0） | 文档在线预览的成熟实现：格式支持清单、LibreOffice（jodconverter-local）转码链路、POI 处理 Office、预览地址签发与缓存、水印等。对应本项目 gateway 的「上传 → 转码 worker → 签发预览地址」链路设计 |
+| `kkFileView/` | 上游 github.com/yidianxinan/kkFileView 的 **v5.0.3** 源码包（Spring Boot，Apache-2.0） | 文档在线预览的成熟实现：格式支持清单、LibreOffice（jodconverter-local）转码链路、POI 处理 Office、预览地址签发与缓存、水印等。对应本项目 gateway 的「上传 → 转码 worker → 签发预览地址」链路设计 |
 
-本地这份是从 `/Users/zhangyong/workspace/java/kkFileView` 移入的完整 clone（含 `.git`，约 1.6G），可正常 `git log` / `git fetch` 对照上游。
+本地这份是从 `~/Downloads/kkFileView-5.0.3` 拷贝过来的**源码快照**（约 972M，**不含 `.git`**，无法 `git log` / 对照上游历史）。需要看历史或与上游 diff 时再单独 clone：
+
+```bash
+git clone --depth 1 https://github.com/yidianxinan/kkFileView.git references/kkFileView
+```
 
 ## 新环境按需获取
 
 ```bash
 # 想看哪个 clone 哪个，例如：
-git clone git@github.com:makemyownlife/kkFileView.git references/kkFileView
+git clone --depth 1 https://github.com/yidianxinan/kkFileView.git references/kkFileView
 ```
 
 ## 维护约定
