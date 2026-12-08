@@ -11,7 +11,7 @@ from config import WorkerConfig
 from converter.factory import ConverterFactory
 from infrastructure.office_component import LibreOfficeComponent
 from infrastructure.redis_component import RedisComponent
-from infrastructure.status_store import RedisTaskStatusStore
+from infrastructure.status_component import RedisTaskStatusStore
 from job.transcode_consumer import TranscodeConsumer
 from service.task_service import TranscodeTaskService
 

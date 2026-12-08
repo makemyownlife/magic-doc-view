@@ -45,7 +45,7 @@ pub struct TaskStatusData {
     pub error_msg: String,
 }
 
-/// worker 状态回写 JSON（契约见 worker/infrastructure/status_store.py）
+/// worker 状态回写 JSON（契约见 worker/infrastructure/status_component.py）
 #[derive(Debug, Deserialize)]
 struct WorkerStatus {
     status: String,
@@ -192,7 +192,7 @@ mod tests {
 
     #[test]
     fn test_worker_status_json_contract() {
-        // 与 worker/infrastructure/status_store.py 字段对齐
+        // 与 worker/infrastructure/status_component.py 字段对齐
         let raw = r#"{"task_id":"t-1","status":"success","preview_path":"t-1.pdf","error_code":0,"error_msg":"","finished_at":"2026-12-08 15:05:30"}"#;
         let parsed: WorkerStatus = serde_json::from_str(raw).unwrap();
         assert_eq!(parsed.status, "success");

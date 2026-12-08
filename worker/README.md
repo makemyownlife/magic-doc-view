@@ -46,11 +46,11 @@ worker/
 
 ## 命名约定
 
-`infrastructure/` 按角色定后缀，判定标准是「`WorkerApplication` 要不要管理它的生命周期」：
+`infrastructure/` 下的模块文件统一以 `_component.py` 结尾（`download` / `logging` / `office` / `redis` / `status`）。模块内的类再按角色定后缀，判定标准是「`WorkerApplication` 要不要管理它的生命周期」：
 
 - `*Component`：由 `WorkerApplication` 装配并管理 `start()`/`stop()` 的基础设施组件，同时提供对应的能力入口（`RedisComponent` 提供连接，`OfficeComponent` 提供 Office 转换）。接口和实现一起带后缀，如 `OfficeComponent` / `LibreOfficeComponent`。
 - `*Store`：数据访问端口，无生命周期，依赖注入的 client（`TaskStatusStore` / `RedisTaskStatusStore`）。
-- 无状态能力直接用模块函数（`setup_logging()`、`download()`）。
+- 无状态能力直接用模块函数（`logging_component.setup_logging()`、`download_component.download()`）。
 
 ## 转码链路
 

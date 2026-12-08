@@ -8,7 +8,7 @@ from config import TranscodeConfig, WorkerConfig
 from converter.factory import ConverterFactory
 from domain.task import TranscodeTask
 from infrastructure.office_component import OfficeComponent
-from infrastructure.status_store import RedisTaskStatusStore
+from infrastructure.status_component import RedisTaskStatusStore
 from service.task_service import TranscodeTaskService
 
 
