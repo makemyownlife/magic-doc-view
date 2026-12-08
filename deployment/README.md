@@ -23,7 +23,7 @@ deployment/
 │   └── start.sh / stop.sh / restart.sh / status.sh / log.sh
 └── worker/              # Python 转码 worker（源码在仓库 worker/，镜像内置 LibreOffice）
     ├── build.sh
-    ├── Dockerfile / docker-compose.yml / config/config.yaml
+    ├── docker-compose.yml / config/config.yaml
     └── start.sh / stop.sh / restart.sh / status.sh / log.sh
 ```
 

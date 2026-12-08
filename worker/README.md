@@ -43,7 +43,6 @@ worker/
 ├── job/                    # Redis 队列消费者
 ├── api/                    # FastAPI 应用、路由、响应模型（HTTP 直转接口 + Swagger）
 ├── component/              # Redis、HTTP、状态存储、LibreOffice、日志
-├── fonts/                  # 镜像自带字体投放点（TTF/TTC/OTF，可为空）
 ├── tests/                  # unittest 单元测试
 ├── config.yaml             # 本地配置
 └── requirements.txt
@@ -158,7 +157,7 @@ python -m unittest discover -s tests -v          # 单元测试
 
 部署镜像 Dockerfile 参考 kkFileView 的 base 镜像做法，内置 `libreoffice-nogui`（无 GUI 栈服务器变体）+ 中文字体（noto/wqy/arphic/liberation）+ `zh_CN.UTF-8` locale。本地 macOS 无 soffice 时仅能验 PDF 直通链路。
 
-**自带字体**：apt 装不到的字体（宋体/黑体/微软雅黑等有版权字体，或 Windows 来的 mscorefonts）放进 `fonts/`（TTF/TTC/OTF），重新 `build.sh` 即烤进镜像 `/usr/share/fonts/chinese/` 并刷新 fontconfig 缓存。做法同 kkFileView 的 `docker/kkfileview-base/fonts`（它也是空目录预留）。注意 `fonts/` 在构建上下文内，会随 `COPY . .` 一并进 `/app/fonts/`，大体积字体文件会让镜像多占同等空间。
+镜像不保留自带字体投放目录：字体统一由 Dockerfile 的 apt 层安装并刷新 fontconfig 缓存，运行时无需额外字体文件。
 
 与 kkFileView v4.4.0（`references/kkFileView`）的对照：
 
