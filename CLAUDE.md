@@ -16,7 +16,7 @@
 
 ## 快速指针
 
-- **端口**：gateway `8094`，健康检查 `/health`
+- **端口**：gateway `8094`，健康检查 `/health`；worker HTTP 直转 `8095`（Swagger `/docs`）
 - **队列**：Redis `docview:transcode:queue`（gateway RPUSH）→ worker BLPOP；失败任务落 `docview:transcode:dead`
 - **配置**：`gateway/config.yaml`、`worker/config.yaml`（默认读当前目录，`CONFIG_PATH` 可覆盖；gateway 的 database.driver 支持 `sqlite`/`mysql` 切换）
 - **表结构 DDL**：[gateway/src/repository/schema.rs](gateway/src/repository/schema.rs)

@@ -36,5 +36,12 @@ transcode:
   status_key_prefix: "docview:task:"   # 状态回写 key：{prefix}{task_id}
   status_ttl_secs: 604800        # 状态 TTL（秒，7 天）
 
+# HTTP 直转接口（上传文档 → 同步转 PDF → 下载，不经队列；Swagger 见 /docs）
+http:
+  host: "0.0.0.0"
+  port: 8095
+  enabled: true
+  upload_max_mb: 50
+
 # 日志级别
 log_level: "INFO"

@@ -32,4 +32,11 @@ transcode:
   status_key_prefix: "docview:task:"
   status_ttl_secs: 604800
 
+# HTTP 直转接口（上传文档 → 同步转 PDF → 下载，不经队列；Swagger 见 /docs）
+http:
+  host: "0.0.0.0"                # 容器内必须监听 0.0.0.0，端口经 compose 映射到宿主机
+  port: 8095
+  enabled: true
+  upload_max_mb: 50
+
 log_level: "INFO"

@@ -7,6 +7,7 @@ import os
 import signal
 import threading
 
+from api.server import HttpServerComponent
 from config import WorkerConfig
 from converter.factory import ConverterFactory
 from infrastructure.office_component import LibreOfficeComponent
@@ -23,6 +24,8 @@ class WorkerApplication:
         self._config = config
         self._redis = RedisComponent(config.redis)
         self._office = LibreOfficeComponent(config.office)
+        self._converter_factory = ConverterFactory(self._office)
+        self._http = HttpServerComponent(config.http, self._converter_factory, config)
         self._consumer: TranscodeConsumer | None = None
         self._stopping = threading.Event()
 
@@ -32,11 +35,20 @@ class WorkerApplication:
         os.makedirs(self._config.transcode.output_dir, exist_ok=True)
 
         try:
-            client = self._redis.start()
             self._office.start()
+            self._http.start()
+
+            # Redis 不可用时降级为只跑 HTTP 直转：直转只依赖 Office，不该被队列依赖拖死
+            try:
+                client = self._redis.start()
+            except Exception:
+                logger.exception("Redis 连接失败，仅提供 HTTP 直转接口，不消费队列")
+                self._http.wait()
+                return
+
             task_service = TranscodeTaskService(
                 self._config,
-                ConverterFactory(self._office),
+                self._converter_factory,
                 RedisTaskStatusStore(client, self._config),
             )
             self._consumer = TranscodeConsumer(client, self._config.queue, task_service)
@@ -57,6 +69,7 @@ class WorkerApplication:
         logger.info("Worker 开始关闭")
         if self._consumer is not None:
             self._consumer.stop()
+        self._http.stop()
         self._office.stop()
         self._redis.stop()
         logger.info("Worker 已关闭")

@@ -76,6 +76,23 @@ class TranscodeConfig:
 
 
 @dataclass
+class HttpConfig:
+    """HTTP 直转接口配置（上传文档 → 同步转 PDF → 下载，不经 Redis 队列）。
+
+    与队列消费共用同一个 OfficeComponent，转换槽位彼此竞争；``concurrency`` 大时
+    直转请求会占满槽位导致队列任务排队，按需调大 ``office.pool_size``。
+    """
+
+    # 监听地址；容器内需监听 0.0.0.0 才能被宿主机访问
+    host: str = "0.0.0.0"
+    port: int = 8095
+    # 是否随 worker 启动 HTTP 服务（只做队列消费时可关掉）
+    enabled: bool = True
+    # 上传大小上限（MB），与队列链路 download_max_mb 对齐
+    upload_max_mb: int = 50
+
+
+@dataclass
 class WorkerConfig:
     name: str = "doc-view-worker"
     environment: str = "dev"
@@ -83,6 +100,7 @@ class WorkerConfig:
     queue: QueueConfig = field(default_factory=QueueConfig)
     office: OfficeConfig = field(default_factory=OfficeConfig)
     transcode: TranscodeConfig = field(default_factory=TranscodeConfig)
+    http: HttpConfig = field(default_factory=HttpConfig)
     # 转码工作目录（中间产物），用完可清理
     work_dir: str = "./tmp"
     # 日志级别
@@ -101,6 +119,7 @@ def load_config(path: str | None = None) -> WorkerConfig:
     queue_raw = raw.get("queue") or {}
     office_raw = raw.get("office") or {}
     transcode_raw = raw.get("transcode") or {}
+    http_raw = raw.get("http") or {}
 
     return WorkerConfig(
         name=raw.get("name", WorkerConfig.name),
@@ -152,6 +171,12 @@ def load_config(path: str | None = None) -> WorkerConfig:
                 "status_key_prefix", TranscodeConfig.status_key_prefix
             ),
             status_ttl_secs=int(transcode_raw.get("status_ttl_secs", TranscodeConfig.status_ttl_secs)),
+        ),
+        http=HttpConfig(
+            host=http_raw.get("host", HttpConfig.host),
+            port=int(http_raw.get("port", HttpConfig.port)),
+            enabled=bool(http_raw.get("enabled", HttpConfig.enabled)),
+            upload_max_mb=int(http_raw.get("upload_max_mb", HttpConfig.upload_max_mb)),
         ),
         work_dir=raw.get("work_dir", WorkerConfig.work_dir),
         log_level=str(raw.get("log_level", WorkerConfig.log_level)).upper(),

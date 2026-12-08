@@ -34,7 +34,7 @@ deployment/
 | mysql | `mysql` | 3306 | mysql:5.7.36（.env 可改） | root / ilxw |
 | redis | `my-redis` | 6379 | redis:7.2（.env 可改） | 密码 123456 |
 | gateway | `doc-view-gateway` | 8094 | doc-view-gateway:1.0.0-amd64 | — |
-| worker | `doc-view-worker` | — | doc-view-worker:1.0.0-amd64 | — |
+| worker | `doc-view-worker` | 8095（HTTP 直转 + Swagger `/docs`） | doc-view-worker:1.0.0-arm64 | — |
 
 > **容器名不可改**：gateway 的 `config/config.yaml` 和 worker 的 `config/config.yaml` 里数据库 / Redis 主机名写死了 `mysql` / `my-redis`，靠 `docview-shared` 网络按容器名解析。
 

@@ -25,6 +25,9 @@ python main.py
               -> domain/               任务模型和业务规则
               -> converter/            转换策略
               -> infrastructure/       下载、状态、Office、Redis
+      -> api/                          HTTP 直转接口（FastAPI，后台线程）
+          -> service/direct_convert_service
+              -> converter/            复用同一套转换策略
 ```
 
 ## 目录结构
@@ -36,8 +39,9 @@ worker/
 ├── config.py               # 类型化 YAML 配置
 ├── domain/                 # TranscodeTask、文件类型规则、异常
 ├── converter/              # BaseConverter、工厂、PDF/LibreOffice 实现
-├── service/                # 下载→校验→转换→状态回写的任务编排
+├── service/                # 下载→校验→转换→状态回写的任务编排；HTTP 直转编排
 ├── job/                    # Redis 队列消费者
+├── api/                    # FastAPI 应用、路由、响应模型（HTTP 直转接口 + Swagger）
 ├── infrastructure/         # Redis、HTTP、状态存储、LibreOffice、日志
 ├── tests/                  # unittest 单元测试
 ├── config.yaml             # 本地配置
@@ -86,6 +90,35 @@ worker/
 ```
 
 部署配置设置 `stop_grace_period: 330s`，覆盖默认 300 秒 Office 任务超时。
+
+## HTTP 直转接口
+
+与队列链路并行的同步直转：上传文档 → 立即转 PDF → 以文件流返回下载。不经 Redis、不回写状态，适合调试与轻量集成；批量/异步场景仍走队列。
+
+- 启动：随 worker 一起拉起（`http.enabled` 可关），后台线程跑 uvicorn，**与队列消费者共用 Office 转换槽位**
+- Swagger UI：`http://<host>:8095/docs`，OpenAPI JSON：`/openapi.json`
+- 端口：默认 `8095`（compose 已映射到宿主机），上传上限 `http.upload_max_mb`（默认 50MB）
+
+| 接口 | 说明 |
+|------|------|
+| `POST /api/v1/convert` | multipart 字段 `file`；支持 pdf（直通）/ doc / docx / xls / xlsx / ppt / pptx。成功返回 `application/pdf` + `Content-Disposition: attachment`，文件名 `{原名}.pdf` |
+| `GET /api/v1/health` | 健康检查 |
+
+响应契约与 gateway 的 `CommonResult<T>` 对齐：成功返回 PDF 文件流；**失败返回 `{"code": ..., "msg": ...}`**（FastAPI 自身的 404/422 也统一包成此格式）。错误码对齐 [gateway/src/domain/result_enum.rs](../gateway/src/domain/result_enum.rs)：
+
+| HTTP | code | 场景 |
+|------|------|------|
+| 400 | 400 | 未提供文件 / 请求校验失败 |
+| 400 | 1000700002 | 扩展名不受支持 / 魔数与扩展名不符（伪装文件） |
+| 413 | 413 | 超过 `upload_max_mb` |
+| 500 | 1000700003 | LibreOffice 转换失败 |
+| 503 | 503 | 直转服务未就绪 |
+
+产物在 HTTP 响应发完后自动删除，不占用 `transcode.output_dir`（直转中间文件走 `work_dir/http/`）。
+
+```bash
+curl -F "file=@合同.docx" http://127.0.0.1:8095/api/v1/convert -o 合同.pdf
+```
 
 ## 队列契约
 
