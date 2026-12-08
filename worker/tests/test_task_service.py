@@ -7,7 +7,7 @@ from unittest.mock import patch
 from config import TranscodeConfig, WorkerConfig
 from converter.factory import ConverterFactory
 from domain.task import TranscodeTask
-from infrastructure.office_manager import OfficeManager
+from infrastructure.office_component import OfficeComponent
 from infrastructure.status_store import RedisTaskStatusStore
 from service.task_service import TranscodeTaskService
 
@@ -20,7 +20,7 @@ class FakeRedis:
         self.values[key] = (ttl, value)
 
 
-class UnusedOfficeManager(OfficeManager):
+class UnusedOfficeComponent(OfficeComponent):
     def start(self) -> None:
         pass
 
@@ -28,7 +28,7 @@ class UnusedOfficeManager(OfficeManager):
         pass
 
     def convert(self, source_path, task_dir, output_dir, task_id, file_ext):
-        raise AssertionError("PDF 直通不应调用 OfficeManager")
+        raise AssertionError("PDF 直通不应调用 OfficeComponent")
 
 
 class TaskServiceTest(unittest.TestCase):
@@ -44,7 +44,7 @@ class TaskServiceTest(unittest.TestCase):
             client = FakeRedis()
             service = TranscodeTaskService(
                 config,
-                ConverterFactory(UnusedOfficeManager()),
+                ConverterFactory(UnusedOfficeComponent()),
                 RedisTaskStatusStore(client, config),
             )
             task = TranscodeTask.from_payload(

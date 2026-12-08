@@ -44,6 +44,14 @@ worker/
 └── requirements.txt
 ```
 
+## 命名约定
+
+`infrastructure/` 按角色定后缀，判定标准是「`WorkerApplication` 要不要管理它的生命周期」：
+
+- `*Component`：由 `WorkerApplication` 装配并管理 `start()`/`stop()` 的基础设施组件，同时提供对应的能力入口（`RedisComponent` 提供连接，`OfficeComponent` 提供 Office 转换）。接口和实现一起带后缀，如 `OfficeComponent` / `LibreOfficeComponent`。
+- `*Store`：数据访问端口，无生命周期，依赖注入的 client（`TaskStatusStore` / `RedisTaskStatusStore`）。
+- 无状态能力直接用模块函数（`setup_logging()`、`download()`）。
+
 ## 转码链路
 
 | 扩展名 | 处理方式 |
@@ -63,8 +71,8 @@ worker/
 - 输出先写 `{output_dir}/.{task_id}.pdf.tmp`，校验后原子替换
 - 下载限时（60s）限量（50MB），下载后魔数与扩展名交叉校验
 
-当前 `LibreOfficeManager` 采用任务级独立进程，不是 kkFileView/JODConverter 的
-常驻 UNO 进程池。这种方式冷启动稍慢，但任务隔离和超时恢复更简单。管理器接口已
+当前 `LibreOfficeComponent` 采用任务级独立进程，不是 kkFileView/JODConverter 的
+常驻 UNO 进程池。这种方式冷启动稍慢，但任务隔离和超时恢复更简单。组件接口已
 从业务层解耦；后续压测确认冷启动成为瓶颈后，可以增加 `unoserver` 常驻池实现，
 无需改动 `TranscodeTaskService` 或消费者。
 

@@ -9,7 +9,7 @@ import threading
 
 from config import WorkerConfig
 from converter.factory import ConverterFactory
-from infrastructure.office_manager import LibreOfficeManager
+from infrastructure.office_component import LibreOfficeComponent
 from infrastructure.redis_component import RedisComponent
 from infrastructure.status_store import RedisTaskStatusStore
 from job.transcode_consumer import TranscodeConsumer
@@ -22,7 +22,7 @@ class WorkerApplication:
     def __init__(self, config: WorkerConfig):
         self._config = config
         self._redis = RedisComponent(config.redis)
-        self._office = LibreOfficeManager(config.office)
+        self._office = LibreOfficeComponent(config.office)
         self._consumer: TranscodeConsumer | None = None
         self._stopping = threading.Event()
 

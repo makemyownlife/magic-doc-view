@@ -3,15 +3,15 @@
 from pathlib import Path
 
 from converter.base import BaseConverter, ConversionContext
-from infrastructure.office_manager import OfficeManager
+from infrastructure.office_component import OfficeComponent
 
 
 class LibreOfficeConverter(BaseConverter):
-    def __init__(self, manager: OfficeManager):
-        self._manager = manager
+    def __init__(self, office: OfficeComponent):
+        self._office = office
 
     def convert(self, context: ConversionContext) -> Path:
-        return self._manager.convert(
+        return self._office.convert(
             source_path=context.source_path,
             task_dir=context.task_dir,
             output_dir=context.output_dir,

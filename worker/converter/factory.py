@@ -4,15 +4,15 @@ from converter.base import BaseConverter
 from converter.libreoffice_converter import LibreOfficeConverter
 from converter.pdf_converter import PdfPassthroughConverter
 from domain.errors import UnsupportedFormatError
-from infrastructure.office_manager import OfficeManager
+from infrastructure.office_component import OfficeComponent
 
 
 class ConverterFactory:
     OFFICE_EXTENSIONS = frozenset({"doc", "docx", "xls", "xlsx", "ppt", "pptx"})
 
-    def __init__(self, office_manager: OfficeManager):
+    def __init__(self, office: OfficeComponent):
         self._pdf = PdfPassthroughConverter()
-        self._office = LibreOfficeConverter(office_manager)
+        self._office = LibreOfficeConverter(office)
 
     def get(self, file_ext: str) -> BaseConverter:
         normalized = file_ext.lower().lstrip(".")

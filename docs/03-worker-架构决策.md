@@ -13,11 +13,11 @@ WorkerApplication
 │   └── ConverterFactory
 │       ├── PdfPassthroughConverter
 │       └── LibreOfficeConverter
-└── OfficeManager
-    └── LibreOfficeManager（当前实现）
+└── OfficeComponent
+    └── LibreOfficeComponent（当前实现）
 ```
 
-业务层只依赖 `OfficeManager` 接口。后续可以增加 UNO 常驻池或远程转换服务，
+业务层只依赖 `OfficeComponent` 接口。后续可以增加 UNO 常驻池或远程转换服务，
 而不修改任务消费者和任务编排。
 
 ## 为什么不直接照搬 magic-translate
@@ -50,7 +50,7 @@ WorkerApplication
 
 ## 当前 LibreOffice 策略
 
-`LibreOfficeManager` 的 `pool_size` 是并发槽位，不是常驻实例数：
+`LibreOfficeComponent` 的 `pool_size` 是并发槽位，不是常驻实例数：
 
 ```text
 Office slot 1 -> 任务到达时启动 soffice -> 转换 -> 退出
@@ -72,7 +72,7 @@ Office slot 2 -> 任务到达时启动 soffice -> 转换 -> 退出
 
 ## 什么时候升级常驻进程池
 
-只有压测同时满足以下条件，才实现新的 `OfficeManager` 后端：
+只有压测同时满足以下条件，才实现新的 `OfficeComponent` 后端：
 
 1. soffice 启动时间占 Office 任务 P95 耗时的显著比例；
 2. CPU 和内存仍允许保留多个常驻实例；
@@ -82,7 +82,7 @@ Office slot 2 -> 任务到达时启动 soffice -> 转换 -> 退出
 升级后建议采用固定槽位模型，而非所有线程共享一个 UNO 实例：
 
 ```text
-UnoOfficeManager
+UnoOfficeComponent
 ├── slot-0: 独立端口 + 独立 profile + 串行任务
 └── slot-1: 独立端口 + 独立 profile + 串行任务
 ```

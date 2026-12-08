@@ -23,8 +23,8 @@ from domain.file_type import detect_type
 logger = logging.getLogger(__name__)
 
 
-class OfficeManager(ABC):
-    """Office 转换运行时接口。
+class OfficeComponent(ABC):
+    """Office 转换组件接口。
 
     业务层只依赖此接口。任务级 soffice、UNO 常驻池或远程转换服务都可以作为
     后端实现；生命周期必须由 WorkerApplication 统一管理。
@@ -50,7 +50,7 @@ class OfficeManager(ABC):
         """把 Office 文档转换为最终 PDF。"""
 
 
-class LibreOfficeManager(OfficeManager):
+class LibreOfficeComponent(OfficeComponent):
     """任务级独立 soffice 后端。
 
     ``pool_size`` 限制同时运行的 soffice 数量，但不会预启动常驻实例。每个任务
@@ -97,7 +97,7 @@ class LibreOfficeManager(OfficeManager):
             processes = list(self._processes)
         for process in processes:
             self._terminate_process_group(process)
-        logger.info("LibreOfficeManager 已停止")
+        logger.info("LibreOfficeComponent 已停止")
 
     def convert(
         self,
@@ -108,7 +108,7 @@ class LibreOfficeManager(OfficeManager):
         file_ext: str,
     ) -> Path:
         if not self._running:
-            raise ConversionError("LibreOfficeManager 未启动")
+            raise ConversionError("LibreOfficeComponent 未启动")
 
         with self._slots:
             return self._convert_with_slot(

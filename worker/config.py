@@ -45,7 +45,7 @@ class OfficeConfig:
 
     当前后端采用“任务级独立进程”：每次转换启动一个 soffice，并使用独立
     UserInstallation。``pool_size`` 是 Office 转换槽位数，PDF 直通不占槽位。
-    后续接入 UNO/unoserver 常驻池时只需替换 OfficeManager 实现。
+    后续接入 UNO/unoserver 常驻池时只需替换 OfficeComponent 实现。
     """
 
     executable: str = "soffice"
