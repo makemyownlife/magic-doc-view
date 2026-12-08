@@ -12,6 +12,17 @@
 
 任务流转：gateway 把转码任务 RPUSH 到 Redis 队列 `docview:transcode:queue`，worker BLPOP 消费并转码，失败任务落入 `docview:transcode:dead`。
 
+## API 速查
+
+| 方法 | 路径 | 说明 |
+|------|------|------|
+| POST | `/api/doc/tasks` | 创建转码任务：`{"file_url": "https://.../a.docx"}`（SSRF 校验 + 扩展名白名单） |
+| GET | `/api/doc/tasks/{task_id}` | 查询状态；`status=success` 时返回带签名+过期的 `preview_url` |
+| GET | `/preview/{task_id}?expires=&sign=` | 预览页（pdf.js 渲染） |
+| GET | `/api/doc/files/{task_id}?expires=&sign=` | PDF 流式下发（支持 Range，206 分片） |
+
+入队 payload 与 worker 状态回写 JSON 是**两侧契约**，详见 [gateway/README.md](gateway/README.md) 与 [worker/README.md](worker/README.md)。
+
 ## 本地开发
 
 ```bash

@@ -16,4 +16,13 @@ queue:
 
 work_dir: "./tmp"
 
+# 转码业务配置（status key / 队列名与 gateway 部署配置的 doc 段为同一契约，改动需同步）
+transcode:
+  output_dir: "/app/data/preview"   # 容器内挂载的共享产物目录（宿主机 /data/service/doc-view-gateway/preview）
+  download_max_mb: 50
+  download_timeout_secs: 60
+  soffice_timeout_secs: 300
+  status_key_prefix: "docview:task:"
+  status_ttl_secs: 604800
+
 log_level: "INFO"

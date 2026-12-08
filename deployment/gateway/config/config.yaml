@@ -47,3 +47,16 @@ rate_limit:
   scenes:
     upload: 1
     preview: 10
+
+# 文档预览业务配置（status key / 队列名与 worker 部署配置的 transcode 段为同一契约，改动需同步）
+doc:
+  transcode_queue: "docview:transcode:queue"
+  # 宿主机共享产物目录：deployment/worker 编排把该目录挂为 worker 容器的 /app/data/preview
+  output_dir: "/data/service/doc-view-gateway/preview"
+  allow_exts: [pdf, doc, docx, xls, xlsx, ppt, pptx]
+  preview:
+    sign_secret: "dev-only-secret-change-me"   # 生产部署必须更换
+    url_ttl_secs: 3600
+  task_status:
+    key_prefix: "docview:task:"
+    ttl_secs: 604800
