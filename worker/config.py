@@ -3,6 +3,9 @@
 默认读取工作目录下的 config.yaml，可用环境变量 CONFIG_PATH 覆盖。
 """
 
+# 注解延迟求值：`str | None` 语法部署环境 3.11 可用，本地 3.9 跑测试也不报错
+from __future__ import annotations
+
 import os
 from dataclasses import dataclass, field
 
@@ -37,11 +40,33 @@ class QueueConfig:
 
 
 @dataclass
+class TranscodeConfig:
+    """转码业务配置。
+
+    status key / 队列名与 gateway/config.yaml 的 doc 段为同一契约，改动需同步另一侧。
+    """
+
+    # 转码产物目录（与 gateway 共享；gateway 读 {output_dir}/{task_id}.pdf 下发）
+    output_dir: str = "./data/preview"
+    # 下载大小上限（MB），超限中断删除
+    download_max_mb: int = 50
+    # 下载总超时（秒）
+    download_timeout_secs: int = 60
+    # 单次 soffice 转码超时（秒），对齐 kkFileView 5 分钟量级
+    soffice_timeout_secs: int = 300
+    # 状态回写 key 前缀：{prefix}{task_id}
+    status_key_prefix: str = "docview:task:"
+    # 状态 TTL（秒，7 天）
+    status_ttl_secs: int = 604800
+
+
+@dataclass
 class WorkerConfig:
     name: str = "doc-view-worker"
     environment: str = "dev"
     redis: RedisConfig = field(default_factory=RedisConfig)
     queue: QueueConfig = field(default_factory=QueueConfig)
+    transcode: TranscodeConfig = field(default_factory=TranscodeConfig)
     # 转码工作目录（中间产物），用完可清理
     work_dir: str = "./tmp"
     # 日志级别
@@ -58,6 +83,7 @@ def load_config(path: str | None = None) -> WorkerConfig:
 
     redis_raw = raw.get("redis") or {}
     queue_raw = raw.get("queue") or {}
+    transcode_raw = raw.get("transcode") or {}
 
     return WorkerConfig(
         name=raw.get("name", WorkerConfig.name),
@@ -73,6 +99,20 @@ def load_config(path: str | None = None) -> WorkerConfig:
             dead_queue=queue_raw.get("dead_queue", QueueConfig.dead_queue),
             concurrency=int(queue_raw.get("concurrency", QueueConfig.concurrency)),
             poll_timeout=int(queue_raw.get("poll_timeout", QueueConfig.poll_timeout)),
+        ),
+        transcode=TranscodeConfig(
+            output_dir=transcode_raw.get("output_dir", TranscodeConfig.output_dir),
+            download_max_mb=int(transcode_raw.get("download_max_mb", TranscodeConfig.download_max_mb)),
+            download_timeout_secs=int(
+                transcode_raw.get("download_timeout_secs", TranscodeConfig.download_timeout_secs)
+            ),
+            soffice_timeout_secs=int(
+                transcode_raw.get("soffice_timeout_secs", TranscodeConfig.soffice_timeout_secs)
+            ),
+            status_key_prefix=transcode_raw.get(
+                "status_key_prefix", TranscodeConfig.status_key_prefix
+            ),
+            status_ttl_secs=int(transcode_raw.get("status_ttl_secs", TranscodeConfig.status_ttl_secs)),
         ),
         work_dir=raw.get("work_dir", WorkerConfig.work_dir),
         log_level=str(raw.get("log_level", WorkerConfig.log_level)).upper(),

@@ -4,6 +4,7 @@
 """
 
 import logging
+import logging.handlers
 import os
 import sys
 
@@ -35,6 +36,7 @@ def main() -> None:
     )
 
     os.makedirs(config.work_dir, exist_ok=True)
+    os.makedirs(config.transcode.output_dir, exist_ok=True)
 
     client = redis.Redis.from_url(
         config.redis.build_url(),
