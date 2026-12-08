@@ -17,14 +17,18 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_DIR="$(cd "$SCRIPT_DIR/../.." && pwd)/worker"
 cd "$PROJECT_DIR"
 
-# 默认平台：amd64（云服务器为 AMD64；需要时用 -p arm64 / -p local 覆盖）
-PLATFORM="linux/amd64"
+# 默认平台：本机架构（本地构建验证快；发布云服务器 AMD64 镜像时显式 -p amd64）
+PLATFORM=""
+case "$(uname -m)" in
+    x86_64) PLATFORM_TAG="-amd64" ;;
+    arm64|aarch64) PLATFORM_TAG="-arm64" ;;
+esac
 
 show_help() {
     echo "用法: $0 [选项]"
     echo ""
     echo "选项:"
-    echo "  -p, --platform <平台>    指定构建平台 (amd64/arm64/local)"
+    echo "  -p, --platform <平台>    指定构建平台 (amd64/arm64/local，默认本机架构)"
     echo "  -h, --help              显示帮助信息"
 }
 
@@ -65,12 +69,13 @@ fi
 echo -e "${YELLOW}构建 Docker 镜像: ${CYAN}${FULL_IMAGE_NAME}${NC}\n"
 
 if [ -z "$PLATFORM" ]; then
-    docker build -t "${FULL_IMAGE_NAME}" -f "${PROJECT_DIR}/Dockerfile" "${PROJECT_DIR}"
+    docker build -t "${FULL_IMAGE_NAME}" -f "${SCRIPT_DIR}/Dockerfile" "${PROJECT_DIR}"
 else
     docker buildx create --use --name ${PROJECT_NAME}-builder 2>/dev/null || true
     docker buildx use ${PROJECT_NAME}-builder 2>/dev/null || true
+    # Dockerfile 在本部署包目录（deployment/worker/），构建上下文是仓库的 worker/
     docker buildx build --platform "${PLATFORM}" -t "${FULL_IMAGE_NAME}" \
-        -f "${PROJECT_DIR}/Dockerfile" "${PROJECT_DIR}" --load --progress=tty
+        -f "${SCRIPT_DIR}/Dockerfile" "${PROJECT_DIR}" --load --progress=tty
 fi
 
 if [ $? -ne 0 ]; then
