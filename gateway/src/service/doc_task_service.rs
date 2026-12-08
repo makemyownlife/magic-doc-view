@@ -45,7 +45,7 @@ pub struct TaskStatusData {
     pub error_msg: String,
 }
 
-/// worker 状态回写 JSON（契约见 worker/status.py，双方保持一致）
+/// worker 状态回写 JSON（契约见 worker/infrastructure/status_store.py）
 #[derive(Debug, Deserialize)]
 struct WorkerStatus {
     status: String,
@@ -84,7 +84,7 @@ impl DocTaskService {
             .await
             .map_err(|e| (ErrorCodeConstants::INTERNAL_SERVER_ERROR.code, format!("任务入库失败: {e}")))?;
 
-        // 3. 入队（payload 契约：两侧唯一事实源，改动需同步 worker/consumer.py）
+        // 3. 入队（payload 契约：改动需同步 worker/domain/task.py）
         let payload = serde_json::json!({
             "task_id": task_id,
             "source_url": req.file_url.trim(),
@@ -192,7 +192,7 @@ mod tests {
 
     #[test]
     fn test_worker_status_json_contract() {
-        // 与 worker/status.py 写入的 JSON 字段对齐（error_code/finished_at 可缺省）
+        // 与 worker/infrastructure/status_store.py 字段对齐
         let raw = r#"{"task_id":"t-1","status":"success","preview_path":"t-1.pdf","error_code":0,"error_msg":"","finished_at":"2026-12-08 15:05:30"}"#;
         let parsed: WorkerStatus = serde_json::from_str(raw).unwrap();
         assert_eq!(parsed.status, "success");

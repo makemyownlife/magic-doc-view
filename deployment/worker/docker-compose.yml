@@ -6,6 +6,8 @@ services:
 
     container_name: doc-view-worker
     restart: unless-stopped
+    # 等待最长 300s 的在途 LibreOffice 任务自行超时并回写终态。
+    stop_grace_period: 330s
 
     environment:
       - TZ=Asia/Shanghai

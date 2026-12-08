@@ -1,4 +1,4 @@
-"""worker 配置加载。
+"""Worker 配置加载。
 
 默认读取工作目录下的 config.yaml，可用环境变量 CONFIG_PATH 覆盖。
 """
@@ -40,6 +40,23 @@ class QueueConfig:
 
 
 @dataclass
+class OfficeConfig:
+    """LibreOffice 进程管理配置。
+
+    当前后端采用“任务级独立进程”：每次转换启动一个 soffice，并使用独立
+    UserInstallation。``pool_size`` 是 Office 转换槽位数，PDF 直通不占槽位。
+    后续接入 UNO/unoserver 常驻池时只需替换 OfficeManager 实现。
+    """
+
+    executable: str = "soffice"
+    pool_size: int = 2
+    startup_timeout_secs: int = 15
+    task_timeout_secs: int = 300
+    shutdown_grace_secs: int = 5
+    validate_on_start: bool = True
+
+
+@dataclass
 class TranscodeConfig:
     """转码业务配置。
 
@@ -52,8 +69,6 @@ class TranscodeConfig:
     download_max_mb: int = 50
     # 下载总超时（秒）
     download_timeout_secs: int = 60
-    # 单次 soffice 转码超时（秒），对齐 kkFileView 5 分钟量级
-    soffice_timeout_secs: int = 300
     # 状态回写 key 前缀：{prefix}{task_id}
     status_key_prefix: str = "docview:task:"
     # 状态 TTL（秒，7 天）
@@ -66,6 +81,7 @@ class WorkerConfig:
     environment: str = "dev"
     redis: RedisConfig = field(default_factory=RedisConfig)
     queue: QueueConfig = field(default_factory=QueueConfig)
+    office: OfficeConfig = field(default_factory=OfficeConfig)
     transcode: TranscodeConfig = field(default_factory=TranscodeConfig)
     # 转码工作目录（中间产物），用完可清理
     work_dir: str = "./tmp"
@@ -83,6 +99,7 @@ def load_config(path: str | None = None) -> WorkerConfig:
 
     redis_raw = raw.get("redis") or {}
     queue_raw = raw.get("queue") or {}
+    office_raw = raw.get("office") or {}
     transcode_raw = raw.get("transcode") or {}
 
     return WorkerConfig(
@@ -100,14 +117,36 @@ def load_config(path: str | None = None) -> WorkerConfig:
             concurrency=int(queue_raw.get("concurrency", QueueConfig.concurrency)),
             poll_timeout=int(queue_raw.get("poll_timeout", QueueConfig.poll_timeout)),
         ),
+        office=OfficeConfig(
+            executable=str(office_raw.get("executable", OfficeConfig.executable)),
+            pool_size=max(1, int(office_raw.get("pool_size", OfficeConfig.pool_size))),
+            startup_timeout_secs=max(
+                1,
+                int(office_raw.get("startup_timeout_secs", OfficeConfig.startup_timeout_secs)),
+            ),
+            task_timeout_secs=max(
+                1,
+                int(
+                    office_raw.get(
+                        "task_timeout_secs",
+                        # 兼容旧版 transcode.soffice_timeout_secs 配置。
+                        transcode_raw.get("soffice_timeout_secs", OfficeConfig.task_timeout_secs),
+                    )
+                ),
+            ),
+            shutdown_grace_secs=max(
+                0,
+                int(office_raw.get("shutdown_grace_secs", OfficeConfig.shutdown_grace_secs)),
+            ),
+            validate_on_start=bool(
+                office_raw.get("validate_on_start", OfficeConfig.validate_on_start)
+            ),
+        ),
         transcode=TranscodeConfig(
             output_dir=transcode_raw.get("output_dir", TranscodeConfig.output_dir),
             download_max_mb=int(transcode_raw.get("download_max_mb", TranscodeConfig.download_max_mb)),
             download_timeout_secs=int(
                 transcode_raw.get("download_timeout_secs", TranscodeConfig.download_timeout_secs)
-            ),
-            soffice_timeout_secs=int(
-                transcode_raw.get("soffice_timeout_secs", TranscodeConfig.soffice_timeout_secs)
             ),
             status_key_prefix=transcode_raw.get(
                 "status_key_prefix", TranscodeConfig.status_key_prefix

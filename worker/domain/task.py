@@ -1,0 +1,47 @@
+"""转码任务消息模型与输入边界校验。"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+
+from domain.errors import TaskValidationError
+
+TASK_ID_PATTERN = re.compile(r"^[0-9a-f]{32}$")
+SUPPORTED_EXTENSIONS = frozenset({"pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx"})
+
+
+@dataclass(frozen=True)
+class TranscodeTask:
+    task_id: str
+    source_url: str
+    file_name: str
+    file_ext: str
+    created_at: str = ""
+
+    @classmethod
+    def from_payload(cls, payload: dict) -> "TranscodeTask":
+        if not isinstance(payload, dict):
+            raise TaskValidationError("任务必须是 JSON object")
+
+        task_id = str(payload.get("task_id") or "").strip().lower()
+        source_url = str(payload.get("source_url") or "").strip()
+        file_name = str(payload.get("file_name") or "").strip()
+        file_ext = str(payload.get("file_ext") or "").strip().lower().lstrip(".")
+
+        if not TASK_ID_PATTERN.fullmatch(task_id):
+            raise TaskValidationError("task_id 必须是 32 位小写 UUID hex")
+        if not source_url:
+            raise TaskValidationError("缺少 source_url")
+        if file_ext not in SUPPORTED_EXTENSIONS:
+            raise TaskValidationError(f"file_ext 不受支持: {file_ext or '<empty>'}")
+        if not file_name:
+            file_name = f"{task_id}.{file_ext}"
+
+        return cls(
+            task_id=task_id,
+            source_url=source_url,
+            file_name=file_name,
+            file_ext=file_ext,
+            created_at=str(payload.get("created_at") or ""),
+        )

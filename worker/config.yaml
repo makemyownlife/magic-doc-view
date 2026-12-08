@@ -16,6 +16,15 @@ queue:
   concurrency: 2                               # 并发转码任务数
   poll_timeout: 5                              # BLPOP 超时（秒）
 
+# LibreOffice 进程管理：固定 2 个转换槽位，每个任务使用独立进程/profile
+office:
+  executable: "soffice"
+  pool_size: 2
+  startup_timeout_secs: 15
+  task_timeout_secs: 300
+  shutdown_grace_secs: 5
+  validate_on_start: true
+
 # 转码工作目录（中间产物）
 work_dir: "./tmp"
 
@@ -24,7 +33,6 @@ transcode:
   output_dir: "./data/preview"   # 转码产物目录，与 gateway 共享；本地联调可指到 ../gateway/data/preview
   download_max_mb: 50            # 源文件下载大小上限（MB）
   download_timeout_secs: 60      # 下载总超时（秒）
-  soffice_timeout_secs: 300      # 单次转码超时（秒），对齐 kkFileView 5 分钟
   status_key_prefix: "docview:task:"   # 状态回写 key：{prefix}{task_id}
   status_ttl_secs: 604800        # 状态 TTL（秒，7 天）
 

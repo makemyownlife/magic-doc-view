@@ -3,21 +3,45 @@
 文档预览服务的转码 worker（Python），从 Redis 队列消费转码任务，调用 LibreOffice 等工具把
 Office/PDF 文档转为可预览的格式，结果回写存储与 Redis 状态。
 
+## 设计
+
+Worker 参考 `magic-translate-server` 的组件化结构，但针对转码任务做了以下修正：
+
+- `WorkerApplication` 统一管理 Redis、LibreOffice 和消费者的启动/关闭顺序；
+- `infrastructure/` 只放基础设施适配器，`domain/` 负责消息边界，`service/` 负责编排；
+- `converter/` 使用工厂选择 PDF 直通或 LibreOffice，业务层不再拼命令；
+- 每个消费线程只有空闲时才 `BLPOP`，不再维护无界 Future 列表或大量预取任务；
+- 收到 SIGTERM 后停止领取新任务，等待在途任务结束，再关闭 Office 和 Redis；
+- 队列消息先转为 `TranscodeTask`，严格校验 task_id 和扩展名，防止路径穿越；
+- PDF 和 Office 产物先写临时文件，再原子替换最终文件。
+
+依赖方向保持单向：
+
+```text
+python main.py
+  -> application.py                   组件装配与生命周期
+      -> job/                          Redis 消费线程
+          -> service/                  单任务业务编排
+              -> domain/               任务模型和业务规则
+              -> converter/            转换策略
+              -> infrastructure/       下载、状态、Office、Redis
+```
+
 ## 目录结构
 
 ```
 worker/
-├── main.py            # 入口：加载配置 → 连 Redis → 启动消费循环
-├── config.py          # config.yaml 配置加载（dataclass，含 transcode 业务段）
-├── consumer.py        # 队列消费循环（BLPOP + 并发信号量）+ process_task 主流程
-├── downloader.py      # 源文件下载（httpx 流式，限时限量）
-├── filetype.py        # 魔数检测（纯函数，与扩展名交叉校验防伪装文件）
-├── transcoder.py      # 转码路由 + soffice 调用（每任务独立 profile，超时整组杀进程）
-├── status.py          # 任务状态回写 Redis（SETEX，TTL 7 天）
-├── test_worker_units.py  # 单元测试（python test_worker_units.py）
-├── config.yaml        # 本地配置
-├── requirements.txt
-└── app/               # 预留包目录
+├── main.py                 # python main.py 入口
+├── application.py          # 组件装配与生命周期
+├── config.py               # 类型化 YAML 配置
+├── domain/                 # TranscodeTask、文件类型规则、异常
+├── converter/              # BaseConverter、工厂、PDF/LibreOffice 实现
+├── service/                # 下载→校验→转换→状态回写的任务编排
+├── job/                    # Redis 队列消费者
+├── infrastructure/         # Redis、HTTP、状态存储、LibreOffice、日志
+├── tests/                  # unittest 单元测试
+├── config.yaml             # 本地配置
+└── requirements.txt
 ```
 
 ## 转码链路
@@ -28,16 +52,36 @@ worker/
 | doc/docx/xls/xlsx/ppt/pptx | `soffice --headless --convert-to pdf` |
 | 其他 | 失败（error_code=1000700002 文档格式不支持） |
 
-关键细节（对齐 kkFileView 经验，见 docs/00 分析）：
+关键细节（结合 kkFileView 经验）：
 
 - 产物统一按 task_id 命名：`{output_dir}/{task_id}.pdf`
-- 每任务独立 `-env:UserInstallation` profile，避免并发 soffice 锁冲突
-- 转码超时 300s，超时 killpg 整组杀掉防僵尸 soffice 进程
+- Worker 启动时执行 `soffice --headless --version`，不可用则快速失败
+- `office.pool_size` 控制 Office 转换槽位，PDF 直通不占槽位
+- 每任务独立进程和绝对 `UserInstallation=file:///...` profile
+- 转码超时先 SIGTERM，宽限期后再 SIGKILL 整个进程组
+- 同时保留 stdout/stderr 尾部，便于定位 LibreOffice 转换失败
+- 输出先写 `{output_dir}/.{task_id}.pdf.tmp`，校验后原子替换
 - 下载限时（60s）限量（50MB），下载后魔数与扩展名交叉校验
+
+当前 `LibreOfficeManager` 采用任务级独立进程，不是 kkFileView/JODConverter 的
+常驻 UNO 进程池。这种方式冷启动稍慢，但任务隔离和超时恢复更简单。管理器接口已
+从业务层解耦；后续压测确认冷启动成为瓶颈后，可以增加 `unoserver` 常驻池实现，
+无需改动 `TranscodeTaskService` 或消费者。
+
+完整选型依据见 [../docs/03-worker-架构决策.md](../docs/03-worker-架构决策.md)。
+
+## 生命周期
+
+```text
+启动：日志 -> Redis 自检 -> LibreOffice 自检 -> 消费线程
+关闭：停止领取新任务 -> 等待在途任务 -> 停 Office -> 断 Redis
+```
+
+部署配置设置 `stop_grace_period: 330s`，覆盖默认 300 秒 Office 任务超时。
 
 ## 队列契约
 
-- 消费 `docview:transcode:queue`（gateway RPUSH），失败任务落 `docview:transcode:dead`（**不自动重试**，人工 RPUSH 原 body 可重放，payload 幂等）
+- 消费 `docview:transcode:queue`（gateway RPUSH），失败任务落 `docview:transcode:dead`（**不自动重试**，人工 RPUSH 原 body 可重放）
 - 入队 payload（gateway/doc_task_service.rs 为唯一事实源）：
   ```json
   {"task_id": "...", "source_url": "...", "file_name": "...", "file_ext": "docx", "created_at": "..."}
@@ -52,11 +96,21 @@ worker/
 
 ```bash
 pip install -r requirements.txt
-python main.py                # 默认读取当前目录 config.yaml，可用 CONFIG_PATH 覆盖
-python test_worker_units.py   # 单元测试
+python main.py                         # 启动 Worker
+python -m unittest discover -s tests -v          # 单元测试
 ```
 
 本地联调：`config.yaml` 的 `transcode.output_dir` 需与 gateway 侧读到同一目录（gateway 默认配 `../worker/data/preview`）。
+
+本地没有 LibreOffice 时，可将 `office.validate_on_start` 设为 `false` 验证 PDF
+直通链路；Office 任务仍会在实际执行时失败。生产必须保持为 `true`。
+
+## 已知可靠性边界
+
+当前为兼容 Gateway 的既有协议仍使用 Redis List + `BLPOP`。Worker 在弹出消息后
+若被 `SIGKILL` 或主机断电，消息可能丢失。下一阶段应把 Gateway 和 Worker 一起迁移
+到 Redis Streams consumer group，使用 `XACK/XAUTOCLAIM` 恢复未确认任务；这属于
+跨 Gateway/Worker 的协议升级，不在本次包结构重构中单边修改。
 
 ## 转码依赖
 
