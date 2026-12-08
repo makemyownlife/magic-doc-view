@@ -31,7 +31,8 @@ urlencoding = "2.1"
 # 默认 SQLite（嵌入式零依赖），driver 可切换 MySQL；两个后端共存由配置选择
 # 精确钉 2.0.0-rc.35：2.0.x 正式版要求 rustc ≥1.94，当前工具链 1.93.1 不满足
 sea-orm = { version = "=2.0.0-rc.35", features = ["sqlx-sqlite", "sqlx-mysql", "runtime-tokio-rustls", "macros"] }
-tower-http = { version = "0.6", features = ["cors"] }
+# fs：ServeDir 静态文件服务（本地开发访问 static/ 下的资源，如自托管 pdf.js）
+tower-http = { version = "0.6", features = ["cors", "fs"] }
 tower = "0.5"
 tokio-cron-scheduler = "0.10"
 # lock_component 分布式锁实例 ID 生成

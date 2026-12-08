@@ -7,6 +7,7 @@ use axum::{
     Router,
 };
 use tower_http::cors::{Any, CorsLayer};
+use tower_http::services::ServeDir;
 
 use crate::core::db_component::AppState;
 use crate::domain::result_enum::{CommonResult, ErrorCodeConstants};
@@ -81,6 +82,10 @@ pub fn create_router(app_state: AppState) -> Router {
         .route("/api/doc/tasks/{task_id}", get(doc_controller::query_task))
         .route("/preview/{task_id}", get(doc_controller::preview_page))
         .route("/api/doc/files/{task_id}", get(doc_controller::download_file))
+        // 静态文件（本地开发用）：/static/<文件> → 进程 cwd 下的 static/<文件>。
+        // 相对路径依赖 cwd = gateway/（restart.sh 是 cd gateway && cargo run）；
+        // 换 cwd 启动会 404，届时改成配置项或绝对路径。
+        .nest_service("/static", ServeDir::new("static"))
         // 404 处理（处理所有未匹配的路由）
         .fallback(not_found)
         .with_state(app_state)
