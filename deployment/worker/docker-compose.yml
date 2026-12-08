@@ -2,7 +2,7 @@ version: '3.3'
 
 services:
   doc-view-worker:
-    image: doc-view-worker:${IMAGE_VERSION:-1.0.0}-${PLATFORM_TAG:-amd64}
+    image: doc-view-worker:${IMAGE_VERSION:-1.0.0}-${PLATFORM_TAG:-arm64}
 
     container_name: doc-view-worker
     restart: unless-stopped
