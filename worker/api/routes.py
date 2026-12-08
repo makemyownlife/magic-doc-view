@@ -8,11 +8,11 @@
 from __future__ import annotations
 
 import logging
-from pathlib import Path
 
 from fastapi import APIRouter, File, HTTPException, Request, UploadFile
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
+from starlette.background import BackgroundTask
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from api.schemas import (
@@ -82,7 +82,9 @@ async def convert(
         pdf_path,
         media_type="application/pdf",
         filename=download_name,
-        background=_CleanupTask(pdf_path, service),
+        # Starlette 要求 BackgroundTask 对象（其 __call__ 为 async）；直接传同步可调用对象
+        # 会在响应收尾阶段 await None 抛 TypeError
+        background=BackgroundTask(service.cleanup, pdf_path),
     )
 
 
@@ -94,17 +96,6 @@ async def convert(
 )
 async def health():
     return HealthResult(code=SUCCESS, msg="", data=HealthData(status="ok", service="doc-view-worker"))
-
-
-class _CleanupTask:
-    """响应发送完后删除产物，避免直转文件堆积。"""
-
-    def __init__(self, pdf_path: Path, service: DirectConvertService):
-        self._pdf_path = pdf_path
-        self._service = service
-
-    def __call__(self):
-        self._service.cleanup(self._pdf_path)
 
 
 # 服务实例由 server.create_app 注入；保持模块级访问便于路由解耦
