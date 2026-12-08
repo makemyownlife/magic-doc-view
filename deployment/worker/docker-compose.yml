@@ -20,7 +20,8 @@ services:
       # 日志目录
       - ./logs:/app/logs
       # 转码产物目录（与 gateway 共享：gateway 从宿主机同目录读取并下发预览）
-      - /data/service/doc-view-gateway/preview:/app/data/preview
+      # 服务器走默认共享路径；本机开发在 .env 设 DOCVIEW_PREVIEW_DIR 指到本地路径
+      - ${DOCVIEW_PREVIEW_DIR:-/data/service/doc-view-gateway/preview}:/app/data/preview
 
     networks:
       - docview-shared

@@ -25,13 +25,13 @@ fi
 
 echo -e "${GREEN}✓ 配置文件检查通过${NC}\n"
 
-# 创建日志目录
+# 创建必要的目录
 echo -e "${YELLOW}创建必要的目录...${NC}"
-mkdir -p logs tmp
+mkdir -p logs tmp tmp/preview
 echo -e "${GREEN}✓ 目录创建完成${NC}\n"
 
-# 检查是否已有运行中的容器
-RUNNING=$(docker compose ps -q 2>/dev/null | wc -l | tr -d ' ')
+# 检查是否已有运行中的容器（只统计 running；created/exited 走正常启动路径）
+RUNNING=$(docker compose ps -q --status running 2>/dev/null | wc -l | tr -d ' ')
 if [ "$RUNNING" -gt 0 ]; then
     echo -e "${YELLOW}检测到已有运行中的容器${NC}"
     read -p "是否要重启容器? (y/n): " -n 1 -r
@@ -49,15 +49,24 @@ fi
 
 # 启动服务
 echo -e "${YELLOW}启动 Doc View Worker 服务...${NC}"
-docker compose up -d
+if ! docker compose up -d; then
+    echo -e "${RED}错误: 容器启动失败，可执行 ./log.sh 查看历史日志${NC}"
+    exit 1
+fi
 
-# 等待服务启动
+# 等待启动并确认容器真的在运行
 echo -e "${YELLOW}等待服务启动...${NC}"
-sleep 5
+sleep 3
+STATE=$(docker inspect doc-view-worker --format '{{.State.Status}}' 2>/dev/null || echo "missing")
+if [ "$STATE" != "running" ]; then
+    echo -e "${RED}错误: 容器状态为 ${STATE}（预期 running），最近日志：${NC}"
+    docker logs --tail 30 doc-view-worker 2>&1
+    exit 1
+fi
 
-# 检查服务状态
-echo -e "${YELLOW}检查服务状态...${NC}"
-docker compose ps
+# 启动即打印最近日志，直接确认 Redis 连接与消费循环是否正常
+echo -e "${YELLOW}最近日志：${NC}"
+docker logs --tail 30 doc-view-worker 2>&1
 
 echo -e "\n${GREEN}========================================${NC}"
 echo -e "${GREEN}  Doc View Worker 启动完成！${NC}"
