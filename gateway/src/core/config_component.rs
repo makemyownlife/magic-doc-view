@@ -10,6 +10,9 @@ pub struct AppConfig {
     #[serde(default)]
     pub database: Database,
     pub rate_limit: RateLimit,
+    /// 文档预览业务配置（整段省略时全默认值）
+    #[serde(default)]
+    pub doc: Doc,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
@@ -296,6 +299,112 @@ impl Default for RateLimit {
     }
 }
 
+/// 文档预览业务配置
+///
+/// 与 worker 侧 `transcode` 配置段（status key / 队列名）保持同一契约，
+/// 改动任一侧需同步另一侧并在两端 README 登记。
+#[derive(Debug, Serialize, Deserialize, Clone)]
+pub struct Doc {
+    /// 转码任务队列名（gateway RPUSH → worker BLPOP）
+    #[serde(default = "default_doc_transcode_queue")]
+    pub transcode_queue: String,
+    /// 转码产物目录（与 worker 共享；gateway 读 `{output_dir}/{task_id}.pdf` 下发）
+    #[serde(default = "default_doc_output_dir")]
+    pub output_dir: String,
+    /// 允许的源文件扩展名（小写，无点）
+    #[serde(default = "default_doc_allow_exts")]
+    pub allow_exts: Vec<String>,
+    /// 预览地址签发配置
+    #[serde(default)]
+    pub preview: DocPreview,
+    /// worker 状态回写 key 配置（读侧仅作提示，写入侧在 worker）
+    #[serde(default)]
+    pub task_status: DocTaskStatus,
+}
+
+impl Default for Doc {
+    fn default() -> Self {
+        Doc {
+            transcode_queue: default_doc_transcode_queue(),
+            output_dir: default_doc_output_dir(),
+            allow_exts: default_doc_allow_exts(),
+            preview: DocPreview::default(),
+            task_status: DocTaskStatus::default(),
+        }
+    }
+}
+
+fn default_doc_transcode_queue() -> String {
+    "docview:transcode:queue".to_string()
+}
+
+fn default_doc_output_dir() -> String {
+    "data/preview".to_string()
+}
+
+fn default_doc_allow_exts() -> Vec<String> {
+    ["pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx"]
+        .iter()
+        .map(|s| s.to_string())
+        .collect()
+}
+
+/// 预览地址签名配置
+#[derive(Debug, Serialize, Deserialize, Clone)]
+pub struct DocPreview {
+    /// HMAC-SHA256 签名密钥
+    #[serde(default = "default_preview_sign_secret")]
+    pub sign_secret: String,
+    /// 预览地址有效期（秒）
+    #[serde(default = "default_preview_url_ttl")]
+    pub url_ttl_secs: u64,
+}
+
+impl Default for DocPreview {
+    fn default() -> Self {
+        DocPreview {
+            sign_secret: default_preview_sign_secret(),
+            url_ttl_secs: default_preview_url_ttl(),
+        }
+    }
+}
+
+fn default_preview_sign_secret() -> String {
+    "dev-only-secret-change-me".to_string()
+}
+
+fn default_preview_url_ttl() -> u64 {
+    3600
+}
+
+/// worker 状态回写 key 配置（契约见 worker/config.yaml transcode 段）
+#[derive(Debug, Serialize, Deserialize, Clone)]
+pub struct DocTaskStatus {
+    /// 状态 key 前缀：`{prefix}{task_id}`
+    #[serde(default = "default_status_key_prefix")]
+    pub key_prefix: String,
+    /// 状态 TTL（秒；读侧仅作提示，实际以 worker 写入侧为准）
+    #[serde(default = "default_status_ttl")]
+    pub ttl_secs: u64,
+}
+
+impl Default for DocTaskStatus {
+    fn default() -> Self {
+        DocTaskStatus {
+            key_prefix: default_status_key_prefix(),
+            ttl_secs: default_status_ttl(),
+        }
+    }
+}
+
+fn default_status_key_prefix() -> String {
+    "docview:task:".to_string()
+}
+
+fn default_status_ttl() -> u64 {
+    604_800 // 7 天
+}
+
 impl AppConfig {
     /// 从配置文件加载配置
     pub fn from_file(path: &str) -> anyhow::Result<Self> {
@@ -423,5 +532,22 @@ mod tests {
         assert_eq!(config.database.driver, "sqlite");
         assert_eq!(config.database.sqlite.path, "data/docview.db");
         assert!(config.database.build_url().unwrap().starts_with("sqlite://"));
+    }
+
+    #[test]
+    fn test_doc_config_defaults() {
+        // 整段省略 doc 时全默认值
+        let config: AppConfig = serde_yaml::from_str("app: {name: t, version: \"0\", environment: dev}\nserver: {host: \"0.0.0.0\", port: 1}\nredis: {password: null}\nrate_limit: {}").unwrap();
+        assert_eq!(config.doc.transcode_queue, "docview:transcode:queue");
+        assert_eq!(config.doc.output_dir, "data/preview");
+        assert!(config.doc.allow_exts.contains(&"docx".to_string()));
+        assert_eq!(config.doc.preview.url_ttl_secs, 3600);
+        assert_eq!(config.doc.task_status.key_prefix, "docview:task:");
+        assert_eq!(config.doc.task_status.ttl_secs, 604_800);
+
+        // 部分覆盖：只给 output_dir，其余仍取默认
+        let config: AppConfig = serde_yaml::from_str("app: {name: t, version: \"0\", environment: dev}\nserver: {host: \"0.0.0.0\", port: 1}\nredis: {password: null}\nrate_limit: {}\ndoc: {output_dir: \"/tmp/preview\"}").unwrap();
+        assert_eq!(config.doc.output_dir, "/tmp/preview");
+        assert_eq!(config.doc.transcode_queue, "docview:transcode:queue");
     }
 }

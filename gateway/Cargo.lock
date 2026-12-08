@@ -712,8 +712,10 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "axum",
+ "chrono",
  "deadpool-redis",
  "futures-util",
+ "hmac",
  "log",
  "log4rs",
  "redis 0.24.1",
@@ -722,10 +724,12 @@ dependencies = [
  "serde",
  "serde_json",
  "serde_yaml",
+ "sha2",
  "tokio",
  "tokio-cron-scheduler",
  "tower",
  "tower-http",
+ "url",
  "urlencoding",
  "uuid",
 ]
@@ -2215,9 +2219,9 @@ dependencies = [
 
 [[package]]
 name = "sea-orm-macros"
-version = "2.0.4"
+version = "2.0.0-rc.35"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "91fa8c81c20fc8cfe78d22d9a2721ca5ef151dc4a8a7b372de218aaba33733fa"
+checksum = "a172f9ceaceafa0fe40f6f15df0231750755284c80bd8ba98d10d5ae611ecaf0"
 dependencies = [
  "heck 0.5.0",
  "itertools 0.14.0",

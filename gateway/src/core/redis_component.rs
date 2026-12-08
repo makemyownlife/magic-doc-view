@@ -1,5 +1,4 @@
 use deadpool_redis::{Config, Pool, Runtime, redis::AsyncCommands};
-use std::sync::Arc;
 
 
 /// Redis客户端（使用连接池）
@@ -211,4 +210,5 @@ impl RedisClient {
     }
 }
 
-pub type AppState = Arc<RedisClient>;
+// 陈旧的 `pub type AppState = Arc<RedisClient>` 别名已删除：
+// 应用状态以 db_component::AppState 结构体为准（redis/db/rate_limiter/doc_config）。

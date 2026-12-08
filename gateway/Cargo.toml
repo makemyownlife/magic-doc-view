@@ -36,3 +36,10 @@ tower = "0.5"
 tokio-cron-scheduler = "0.10"
 # lock_component 分布式锁实例 ID 生成
 uuid = { version = "1", features = ["v4"] }
+# now_cn() 北京时间挂钟（显式 +08:00，不依赖宿主 TZ）
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+# URL 解析与 SSRF 校验（url_validator）
+url = "2"
+# 预览地址 HMAC-SHA256 签名
+hmac = "0.12"
+sha2 = "0.10"

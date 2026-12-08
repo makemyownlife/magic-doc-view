@@ -49,6 +49,8 @@ pub struct AppState {
     pub redis: Arc<crate::core::redis_component::RedisClient>,
     pub db: Arc<DatabaseConnection>,
     pub rate_limiter: Arc<crate::core::rate_limit_component::RateLimiterComponent>,
+    /// 文档预览业务配置（队列名/产物目录/签名密钥等）
+    pub doc_config: Arc<crate::core::config_component::Doc>,
 }
 
 impl AppState {
@@ -57,8 +59,9 @@ impl AppState {
         redis: Arc<crate::core::redis_component::RedisClient>,
         db: Arc<DatabaseConnection>,
         rate_limiter: Arc<crate::core::rate_limit_component::RateLimiterComponent>,
+        doc_config: Arc<crate::core::config_component::Doc>,
     ) -> Self {
-        Self { redis, db, rate_limiter }
+        Self { redis, db, rate_limiter, doc_config }
     }
 }
 
