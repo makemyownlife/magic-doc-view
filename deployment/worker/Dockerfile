@@ -2,11 +2,40 @@ FROM docker.m.daocloud.io/python:3.11-slim
 
 WORKDIR /app
 
-# LibreOffice：Office 文档转码依赖（apt 源自带，版本随 Debian 稳定版）
-RUN apt-get update && apt-get install -y \
-    libreoffice \
-    fonts-noto-cjk \
-    && rm -rf /var/lib/apt/lists/*
+# 转码依赖层：参考 kkFileView 的 kkfileview-base 镜像做法，把 LibreOffice、中文字体、
+# 中文 locale 一次性烤进镜像，运行时零安装
+# - libreoffice-nogui：无 GUI 栈的服务器变体（kkFileView 同款），writer/calc/impress
+#   覆盖 doc/docx/xls/xlsx/ppt/pptx → PDF，比全家桶 libreoffice 少装 X11/GTK 依赖
+# - 中文字体：noto（思源黑/宋）+ wqy（文泉驿）+ arphic（明体/楷体）+ liberation
+#   （Arial/Times New Roman 度量兼容替身），覆盖文档常见字体，避免乱码方块
+#   （kkFileView 另装的 ttf-mscorefonts-installer 需从 SourceForge 下载，国内构建
+#   不可靠，故用 liberation 替代，LibreOffice 会自动做度量兼容替换）
+# - locales + zh_CN.UTF-8：转换时日期/数字格式按中文习惯本地化
+# - tzdata + Asia/Shanghai：日志与状态时间戳对齐北京时间（compose 里 TZ 同值）
+# apt 源换清华镜像加速国内构建（与下方 pip 的清华源一致）
+RUN sed -i 's@deb.debian.org@mirrors.tuna.tsinghua.edu.cn@g' /etc/apt/sources.list.d/debian.sources &&\
+    apt-get update &&\
+    export DEBIAN_FRONTEND=noninteractive &&\
+    apt-get install -y --no-install-recommends \
+        tzdata \
+        locales \
+        fontconfig \
+        libreoffice-nogui \
+        fonts-liberation \
+        fonts-noto-cjk \
+        fonts-wqy-microhei \
+        fonts-wqy-zenhei \
+        fonts-arphic-uming \
+        fonts-arphic-ukai &&\
+    ln -sf /usr/share/zoneinfo/Asia/Shanghai /etc/localtime &&\
+    echo 'Asia/Shanghai' > /etc/timezone &&\
+    localedef -i zh_CN -c -f UTF-8 -A /usr/share/locale/locale.alias zh_CN.UTF-8 &&\
+    fc-cache -fv &&\
+    apt-get autoremove -y &&\
+    apt-get clean &&\
+    rm -rf /var/lib/apt/lists/*
+
+ENV TZ=Asia/Shanghai LANG=zh_CN.UTF-8 LC_ALL=zh_CN.UTF-8
 
 # 先拷贝依赖清单，充分利用 Docker 缓存
 COPY requirements.txt ./

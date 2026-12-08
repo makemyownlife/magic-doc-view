@@ -122,4 +122,4 @@ python -m unittest discover -s tests -v          # 单元测试
 
 ## 转码依赖
 
-LibreOffice 安装脚本见 `../deployment/bin/install.sh`（RedHat/Ubuntu 双栈）；部署镜像 Dockerfile 已内置 `libreoffice` + `fonts-noto-cjk`。本地 macOS 无 soffice 时仅能验 PDF 直通链路。
+LibreOffice 安装脚本见 `../deployment/bin/install.sh`（RedHat/Ubuntu 双栈）。部署镜像 Dockerfile 参考 kkFileView 的 base 镜像做法，内置 `libreoffice-nogui`（无 GUI 栈服务器变体）+ 中文字体（noto/wqy/arphic/liberation）+ `zh_CN.UTF-8` locale。本地 macOS 无 soffice 时仅能验 PDF 直通链路。
