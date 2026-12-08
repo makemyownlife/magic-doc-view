@@ -7,8 +7,8 @@ from unittest.mock import patch
 from config import TranscodeConfig, WorkerConfig
 from converter.factory import ConverterFactory
 from domain.task import TranscodeTask
-from infrastructure.office_component import OfficeComponent
-from infrastructure.status_component import RedisTaskStatusStore
+from component.office_component import OfficeComponent
+from component.status_component import RedisTaskStatusStore
 from service.task_service import TranscodeTaskService
 
 

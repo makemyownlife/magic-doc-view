@@ -8,7 +8,7 @@ Office/PDF 文档转为可预览的格式，结果回写存储与 Redis 状态�
 Worker 参考 `magic-translate-server` 的组件化结构，但针对转码任务做了以下修正：
 
 - `WorkerApplication` 统一管理 Redis、LibreOffice 和消费者的启动/关闭顺序；
-- `infrastructure/` 只放基础设施适配器，`domain/` 负责消息边界，`service/` 负责编排；
+- `component/` 只放基础设施适配器，`domain/` 负责消息边界，`service/` 负责编排；
 - `converter/` 使用工厂选择 PDF 直通或 LibreOffice，业务层不再拼命令；
 - 每个消费线程只有空闲时才 `BLPOP`，不再维护无界 Future 列表或大量预取任务；
 - 收到 SIGTERM 后停止领取新任务，等待在途任务结束，再关闭 Office 和 Redis；
@@ -24,7 +24,7 @@ python main.py
           -> service/                  单任务业务编排
               -> domain/               任务模型和业务规则
               -> converter/            转换策略
-              -> infrastructure/       下载、状态、Office、Redis
+              -> component/       下载、状态、Office、Redis
       -> api/                          HTTP 直转接口（FastAPI，后台线程）
           -> service/direct_convert_service
               -> converter/            复用同一套转换策略
@@ -42,7 +42,7 @@ worker/
 ├── service/                # 下载→校验→转换→状态回写的任务编排；HTTP 直转编排
 ├── job/                    # Redis 队列消费者
 ├── api/                    # FastAPI 应用、路由、响应模型（HTTP 直转接口 + Swagger）
-├── infrastructure/         # Redis、HTTP、状态存储、LibreOffice、日志
+├── component/         # Redis、HTTP、状态存储、LibreOffice、日志
 ├── tests/                  # unittest 单元测试
 ├── config.yaml             # 本地配置
 └── requirements.txt
@@ -50,7 +50,7 @@ worker/
 
 ## 命名约定
 
-`infrastructure/` 下的模块文件统一以 `_component.py` 结尾（`download` / `logging` / `office` / `redis` / `status`）。模块内的类再按角色定后缀，判定标准是「`WorkerApplication` 要不要管理它的生命周期」：
+`component/` 下的模块文件统一以 `_component.py` 结尾（`download` / `logging` / `office` / `redis` / `status`）。模块内的类再按角色定后缀，判定标准是「`WorkerApplication` 要不要管理它的生命周期」：
 
 - `*Component`：由 `WorkerApplication` 装配并管理 `start()`/`stop()` 的基础设施组件，同时提供对应的能力入口（`RedisComponent` 提供连接，`OfficeComponent` 提供 Office 转换）。接口和实现一起带后缀，如 `OfficeComponent` / `LibreOfficeComponent`。
 - `*Store`：数据访问端口，无生命周期，依赖注入的 client（`TaskStatusStore` / `RedisTaskStatusStore`）。

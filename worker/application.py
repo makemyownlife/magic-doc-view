@@ -10,9 +10,9 @@ import threading
 from api.server import HttpServerComponent
 from config import WorkerConfig
 from converter.factory import ConverterFactory
-from infrastructure.office_component import LibreOfficeComponent
-from infrastructure.redis_component import RedisComponent
-from infrastructure.status_component import RedisTaskStatusStore
+from component.office_component import LibreOfficeComponent
+from component.redis_component import RedisComponent
+from component.status_component import RedisTaskStatusStore
 from job.transcode_consumer import TranscodeConsumer
 from service.task_service import TranscodeTaskService
 

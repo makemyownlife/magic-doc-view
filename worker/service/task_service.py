@@ -14,8 +14,8 @@ from domain.errors import (
 )
 from domain.file_type import detect_type, ext_matches
 from domain.task import TranscodeTask
-from infrastructure.download_component import DownloadError, download
-from infrastructure.status_component import (
+from component.download_component import DownloadError, download
+from component.status_component import (
     ERROR_FORMAT_UNSUPPORTED,
     ERROR_TRANSCODE_FAILED,
     TaskStatusStore,

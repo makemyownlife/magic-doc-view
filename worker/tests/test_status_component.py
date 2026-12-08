@@ -2,7 +2,7 @@ import json
 import unittest
 
 from config import WorkerConfig
-from infrastructure.status_component import RedisTaskStatusStore
+from component.status_component import RedisTaskStatusStore
 
 
 class FakeRedis:

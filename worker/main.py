@@ -2,7 +2,7 @@
 
 from application import WorkerApplication
 from config import load_config
-from infrastructure.logging_component import setup_logging
+from component.logging_component import setup_logging
 
 
 def main() -> None:

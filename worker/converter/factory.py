@@ -4,7 +4,7 @@ from converter.base import BaseConverter
 from converter.libreoffice_converter import LibreOfficeConverter
 from converter.pdf_converter import PdfPassthroughConverter
 from domain.errors import UnsupportedFormatError
-from infrastructure.office_component import OfficeComponent
+from component.office_component import OfficeComponent
 
 
 class ConverterFactory:

@@ -3,7 +3,7 @@ import unittest
 from pathlib import Path
 
 from config import OfficeConfig
-from infrastructure.office_component import LibreOfficeComponent, OfficeComponent
+from component.office_component import LibreOfficeComponent, OfficeComponent
 
 
 class OfficeComponentTest(unittest.TestCase):

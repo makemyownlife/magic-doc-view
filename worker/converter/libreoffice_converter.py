@@ -3,7 +3,7 @@
 from pathlib import Path
 
 from converter.base import BaseConverter, ConversionContext
-from infrastructure.office_component import OfficeComponent
+from component.office_component import OfficeComponent
 
 
 class LibreOfficeConverter(BaseConverter):
