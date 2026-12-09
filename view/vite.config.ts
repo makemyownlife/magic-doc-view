@@ -1,8 +1,30 @@
-import { defineConfig } from 'vite'
+import { type Plugin, defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
 
 // MPA 双入口：index.html（首页，?url= 一站式预览） + preview.html（gateway /preview 渲染的模板）
 const r = (p: string) => new URL(p, import.meta.url).pathname
+
+// dev 下未知路径 → 302 到插画错误页（/static/error.html，经代理落在 gateway），
+// 与生产 gateway 的 404 兜底行为一致，避免 vite 原生的白板 "HTTP ERROR 404"。
+// 只拦"浏览器页面导航"（Accept: text/html 且非 .html 结尾），不影响模块加载与代理前缀。
+function errorPageFallback(): Plugin {
+  return {
+    name: 'docview-error-page-fallback',
+    configureServer(server) {
+      server.middlewares.use((req, res, next) => {
+        const url = req.url ?? ''
+        if (req.method !== 'GET' || !req.headers.accept?.includes('text/html')) return next()
+        if (url === '/' || url.endsWith('.html') || /^\/(api|preview|static)\//.test(url)) return next()
+        res.statusCode = 302
+        res.setHeader(
+          'Location',
+          `/static/error.html?code=404&msg=${encodeURIComponent('页面不存在')}`
+        )
+        res.end()
+      })
+    },
+  }
+}
 
 export default defineConfig(({ command }) => ({
   // dev 下用 / 根路径（分离调试时首页在 http://localhost:5173/ 直接可开）；
@@ -11,7 +33,7 @@ export default defineConfig(({ command }) => ({
   base: command === 'build' ? '/static/' : '/',
   // MPA：dev 下让 vite 直接服务 preview.html（默认 spa 模式只认 index.html，会 404）
   appType: 'mpa',
-  plugins: [vue()],
+  plugins: [vue(), errorPageFallback()],
   build: {
     rollupOptions: {
       input: {
