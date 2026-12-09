@@ -45,7 +45,12 @@ def download(
     dest = os.path.join(task_dir, f"src.{file_ext}")
 
     try:
-        with httpx.Client(follow_redirects=True, timeout=timeout_secs) as client:
+        # trust_env=False：不读 HTTP_PROXY/HTTPS_PROXY/ALL_PROXY 等环境变量。
+        # 服务端下载不应继承启动终端的桌面代理（如 127.0.0.1:7897 的 Clash），
+        # 否则容器/其他环境里代理不可达，表现为 503 unable to connect to HTTP proxy
+        with httpx.Client(
+            follow_redirects=True, timeout=timeout_secs, trust_env=False
+        ) as client:
             with client.stream("GET", url) as resp:
                 resp.raise_for_status()
 
