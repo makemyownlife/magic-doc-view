@@ -93,16 +93,18 @@ RUN pip install --no-cache-dir -r /tmp/requirements.txt -i https://pypi.tuna.tsi
 # （worker 的 config.yaml 与 logs/ 都按 cwd 相对路径解析）
 COPY worker/ /app/worker/
 
+# gateway 目录整体拷贝：/app/gateway 同时是 gateway 进程的 cwd，
+# static/（预览页模板 + 静态资源）随目录一并进入镜像，/static 路由开箱可用。
+# 构建产物 target/ 与运行产物 logs/ data/ 已被 .dockerignore 排除；
+# 目录里的开发用 config.yaml 会被下方 COPY 的现场默认配置覆盖
+COPY gateway/ /app/gateway/
+
 # gateway 二进制
 COPY --from=gateway-builder /build/target/release/gateway /app/bin/gateway
 
-# 默认配置（镜像内副本，compose 会把现场配置目录挂载到 /config 覆盖）
+# 默认配置（覆盖 gateway/ 目录里的开发配置；compose 会把现场配置目录挂载到 /config 再覆盖）
 COPY deployment/allinone/config/gateway.yaml /app/gateway/config.yaml
 COPY deployment/allinone/config/worker.yaml /app/worker/config.yaml
-
-# 预览页模板默认副本（源码 gateway/static/preview.html；现场可用挂载或
-# PREVIEW_TEMPLATE_PATH 覆盖，见 docker-compose.yml 与 README）
-COPY gateway/static/preview.html /app/gateway/static/preview.html
 
 # 容器入口：探活 Redis → 起两个进程 → 互为守护
 COPY deployment/allinone/entrypoint.sh /app/entrypoint.sh
