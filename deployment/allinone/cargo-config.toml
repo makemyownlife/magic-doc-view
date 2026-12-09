@@ -1,14 +1,17 @@
 # allinone 镜像构建用的 cargo 源配置（仅作用于 Docker 构建阶段，不影响本地开发）
 #
-# 背景：crates.io 在国内直连经常超时（index.crates.io 下载 axum 等 crate 会卡住），
-# 与 apt / pip 统一换国内镜像。
-#
-# rsproxy.cn 是 crates.io 的完整镜像，sparse 协议按需拉取，兼容性等同于官方源。
+# 源选择历史（都实测过）：
+# - crates.io 直连：国内经常超时（index.crates.io 下载 axum 等会卡住），弃用
+# - rsproxy.cn：部分网络下大面积下载超时，弃用
+# - 清华 TUNA：可用，但 cargo 的 UA 不在其白名单内，同一网段反复拉取全部
+#   crates 索引会被防滥用机制临时封禁（403 "软件带有非常用软件特征"），弃用
+# - 中科大 USTC（当前）：sparse 索引 + 包体下载都在 mirrors.ustc.edu.cn
+#   自身域内，实测索引与 tarball 均可达且速度快
 [source.crates-io]
-replace-with = "rsproxy-sparse"
+replace-with = "ustc-sparse"
 
-[source.rsproxy-sparse]
-registry = "sparse+https://rsproxy.cn/index/"
+[source.ustc-sparse]
+registry = "sparse+https://mirrors.ustc.edu.cn/crates.io-index/"
 
 [net]
 retry = 5
