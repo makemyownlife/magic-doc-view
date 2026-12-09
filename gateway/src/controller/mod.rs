@@ -58,9 +58,14 @@ async fn helloworld(State(state): State<AppState>) -> CommonResult<String> {
     }
 }
 
-// 404 响应（用于未匹配的路由）
-async fn not_found() -> impl IntoResponse {
-    (StatusCode::NOT_FOUND, Json(CommonResult::<()>::error(404, "接口不存在")))
+// 404 响应（用于未匹配的路由）：
+// /api/* 保持 JSON（接口调用方）；其余路径 302 到浏览器错误页（?code=&msg= 带文案）
+async fn not_found(uri: axum::http::Uri) -> Response {
+    if uri.path().starts_with("/api/") {
+        (StatusCode::NOT_FOUND, Json(CommonResult::<()>::error(404, "接口不存在"))).into_response()
+    } else {
+        doc_controller::error_page_redirect(404, "%E9%A1%B5%E9%9D%A2%E4%B8%8D%E5%AD%98%E5%9C%A8")
+    }
 }
 
 /// 暴露一个 router，供 main 里挂载

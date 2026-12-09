@@ -170,15 +170,15 @@ pub async fn preview_page(
     Query(params): Query<HashMap<String, String>>,
 ) -> Response {
     let (Some(expires), Some(sign_str)) = (params.get("expires"), params.get("sign")) else {
-        return error_response(
-            StatusCode::FORBIDDEN,
-            ErrorCodeConstants::FORBIDDEN.code,
-            "预览地址缺少签名参数",
+        // 浏览器直接访问预览页的场景 → 跳错误页（预览地址缺少签名参数）
+        return error_page_redirect(
+            403,
+            "%E9%A2%84%E8%A7%88%E5%9C%B0%E5%9D%80%E7%BC%BA%E5%B0%91%E7%AD%BE%E5%90%8D%E5%8F%82%E6%95%B0",
         );
     };
 
     if let Err(e) = verify_sign(&state, &task_id, expires, sign_str) {
-        return sign_error_response(e);
+        return sign_error_page_redirect(e);
     }
 
     // 页面为运行时资源：allinone 镜像内置于 /app/gateway/static，本地开发需先构建
@@ -302,6 +302,31 @@ fn make_service(state: &AppState) -> DocTaskService {
 fn verify_sign(state: &AppState, task_id: &str, expires: &str, sign_str: &str) -> Result<(), VerifyError> {
     let expires: u64 = expires.parse().unwrap_or(0);
     preview_sign_service::verify(&state.doc_config.preview.sign_secret, task_id, expires, sign_str)
+}
+
+// ========== 浏览器错误页 ==========
+
+/// 错误页跳转：/static/error.html（view/public/error.html 构建产物），
+/// 页面从查询参数 `?code=&msg=`（URL 编码）读取展示文案。
+pub fn error_page_redirect(code: u16, msg_encoded: &str) -> Response {
+    axum::response::Redirect::temporary(&format!(
+        "/static/error.html?code={code}&msg={msg_encoded}"
+    ))
+    .into_response()
+}
+
+/// /preview 验签失败 → 跳浏览器错误页（消息为预编码的 URL 转义串）
+fn sign_error_page_redirect(e: VerifyError) -> Response {
+    match e {
+        // 预览地址已过期
+        VerifyError::Expired => {
+            error_page_redirect(403, "%E9%A2%84%E8%A7%88%E5%9C%B0%E5%9D%80%E5%B7%B2%E8%BF%87%E6%9C%9F")
+        }
+        // 预览地址签名不合法
+        VerifyError::BadSignature => {
+            error_page_redirect(403, "%E9%A2%84%E8%A7%88%E5%9C%B0%E5%9D%80%E7%AD%BE%E5%90%8D%E4%B8%8D%E5%90%88%E6%B3%95")
+        }
+    }
 }
 
 fn sign_error_response(e: VerifyError) -> Response {
