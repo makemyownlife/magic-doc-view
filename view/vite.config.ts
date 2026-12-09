@@ -14,7 +14,9 @@ function errorPageFallback(): Plugin {
     configureServer(server) {
       const errorHtmlPath = r('public/error.html')
       server.middlewares.use((req, res, next) => {
-        const url = req.url ?? ''
+        // req.url 含查询串，路径判断必须先剥掉：否则 /preview.html?task_id=.. 结尾是
+        // 签名哈希，endsWith('.html') 不成立，会被误拦渲染错误页
+        const url = (req.url ?? '').split('?')[0]
         if (req.method !== 'GET' || !req.headers.accept?.includes('text/html')) return next()
         if (url === '/' || url.endsWith('.html') || /^\/(api|preview|static)\//.test(url)) return next()
         try {
