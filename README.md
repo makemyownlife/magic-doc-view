@@ -20,7 +20,7 @@
 | GET | `/` | 首页：`?url=<文件地址>` 一站式预览（前端建任务→轮询→跳转 `/preview`），无 `?url=` 时展示输入框 |
 | POST | `/api/doc/tasks` | 创建转码任务：`{"file_url": "https://.../a.docx"}`（SSRF 校验 + 扩展名白名单） |
 | GET | `/api/doc/tasks/{task_id}` | 查询状态；`status=success` 时返回带签名+过期的 `preview_url` |
-| GET | `/preview/{task_id}?expires=&sign=` | 预览页（view 前端渲染，pdf.js 本地打包） |
+| GET | `/preview/{task_id}?expires=&sign=` | 预览页（验签后原样返回 view 构建的 Vue 页面，页面自行拼流式地址） |
 | GET | `/api/doc/files/{task_id}?expires=&sign=` | PDF 流式下发（支持 Range，206 分片） |
 
 入队 payload 与 worker 状态回写 JSON 是**两侧契约**，详见 [gateway/README.md](gateway/README.md) 与 [worker/README.md](worker/README.md)。

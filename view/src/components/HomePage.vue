@@ -51,12 +51,28 @@ async function startPreview(rawUrl: string) {
 
     const previewUrl = await pollTask(res.data.task_id)
     statusText.value = '转码完成，跳转预览页…'
-    location.replace(API_BASE + previewUrl)
+    location.replace(previewTarget(previewUrl))
   } catch (e) {
     errorMsg.value = e instanceof Error && e.message ? e.message : String(e)
     statusText.value = ''
     busy.value = false
   }
+}
+
+// 预览页跳转目标：
+// - dev（vite 同源代理）：落到 vite 服务的 /preview.html，task_id 与签名参数透传，页面可热更新调试
+// - prod / 直连模式：用 gateway 签发的 /preview/{task_id}?expires=&sign= 原地址
+//   （gateway 验签后原样返回同一 Vue 预览页，页面从路径解析 task_id）
+function previewTarget(previewUrl: string): string {
+  if (import.meta.env.DEV && !API_BASE) {
+    const u = new URL(previewUrl, window.location.origin)
+    const taskId = u.pathname.match(/\/preview\/([^/]+)/)?.[1] ?? ''
+    const p = u.searchParams
+    return `/preview.html?task_id=${encodeURIComponent(taskId)}` +
+      `&expires=${encodeURIComponent(p.get('expires') ?? '')}` +
+      `&sign=${encodeURIComponent(p.get('sign') ?? '')}`
+  }
+  return API_BASE + previewUrl
 }
 
 async function pollTask(taskId: string): Promise<string> {

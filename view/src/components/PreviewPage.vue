@@ -4,7 +4,7 @@
 import * as pdfjsLib from 'pdfjs-dist'
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
 import { onMounted, ref } from 'vue'
-import { resolveStreamUrl } from '../preview'
+import { resolvePreviewContext } from '../preview'
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = workerUrl
 
@@ -13,10 +13,10 @@ const errorMsg = ref('')
 const pagesEl = ref<HTMLElement | null>(null)
 
 onMounted(async () => {
-  const streamUrl = resolveStreamUrl()
+  const { streamUrl } = resolvePreviewContext()
   const container = pagesEl.value
   if (!streamUrl) {
-    errorMsg.value = '缺少流式地址（本地调试请在地址后追加 ?stream=/api/doc/files/<task_id>?expires=..&sign=..）'
+    errorMsg.value = '缺少预览参数（task_id / expires / sign）。本地调试可在地址后追加 ?stream=/api/doc/files/<task_id>?expires=..&sign=..'
     return
   }
   if (!container) {

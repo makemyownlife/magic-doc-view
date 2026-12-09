@@ -96,17 +96,19 @@ Redis 密码留空表示无鉴权；Redis 有密码时填上（gateway 与 worke
 
 ## 预览页
 
-`/preview/{task_id}` 读取 `static/preview.html`（相对 gateway 进程 cwd）作为模板，运行时把
-`{{STREAM_URL}}` 替换成 PDF 流式地址。
+`/preview/{task_id}` 验签后读取 `static/preview.html`（相对 gateway 进程 cwd）**原样返回**，
+不做任何服务端注入。预览页是纯前端页面（Vue 3 + pdf.js），自行从 URL 解析
+`task_id` / `expires` / `sign` 并拼流式地址 `/api/doc/files/{task_id}?expires=&sign=`
+（同一签名串），数据防护在流式接口的验签上。
 
-模板即 **view/（Vue 3）前端构建产物**：镜像构建时由 Dockerfile 的 `view-builder` 阶段
+页面即 **view/（Vue 3）前端构建产物**：镜像构建时由 Dockerfile 的 `view-builder` 阶段
 现场编译烤入 `/app/gateway/static/`，**开箱即用**（pdf.js 已本地打包，内网部署无 CDN 依赖）。
 前端源码改动后重新 `./build.sh` 即可。
 
 需要整体替换预览页时（不重新构建镜像）：把一份含 `preview.html` 的 `static/` 目录放进
 `deployment/allinone/static/` 并取消 `docker-compose.yml` 中 static 挂载行的注释。
-
-模板必须保留 `{{STREAM_URL}}` 占位符。
+自备页面需自行从 URL 解析 `task_id`/`expires`/`sign` 并请求流式接口（接口签名规则见
+[gateway/README.md](../../gateway/README.md)）。
 
 换路径（不想动 static 目录时）：启动容器时设环境变量 `PREVIEW_TEMPLATE_PATH=/绝对路径/preview.html`。
 

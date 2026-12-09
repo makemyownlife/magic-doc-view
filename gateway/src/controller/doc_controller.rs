@@ -3,7 +3,7 @@
 //! - GET  /                     首页（?url= 一站式预览入口，前端驱动建任务+轮询）
 //! - POST /api/doc/tasks        创建转码任务（限流 upload 场景）
 //! - GET  /api/doc/tasks/{id}   查询任务状态（success 时返回签发的预览地址）
-//! - GET  /preview/{id}         预览页（验签 → 内嵌 pdf.js 的 HTML）
+//! - GET  /preview/{id}         预览页（验签 → 原样返回 view 构建的 Vue 预览页，页面自行拼流式地址）
 //! - GET  /api/doc/files/{id}   PDF 流式下发（验签 → 读共享产物目录，支持 Range）
 
 use axum::{
@@ -26,17 +26,12 @@ use crate::repository::doc_task::DocTaskRepository;
 use crate::service::doc_task_service::{CreateTaskRequest, DocTaskService, TaskStatusData};
 use crate::service::preview_sign_service::{self, VerifyError};
 
-/// 把模板中的 `{{STREAM_URL}}` 占位符替换为 PDF 流式地址
-fn render_preview_html(template: &str, stream_url: &str) -> String {
-    template.replace("{{STREAM_URL}}", stream_url)
-}
-
 /// 预览页模板路径：默认取进程 cwd 下的 static/preview.html（与 /static 静态路由同目录），
 /// 可用环境变量 PREVIEW_TEMPLATE_PATH 覆盖。
 ///
 /// 模板即前端构建产物：由 view/（Vue 3）构建后经 view/build.sh 拷入本地 gateway/static/，
-/// 或由 allinone 镜像的 view-builder 阶段烤入。模板中必须保留 `{{STREAM_URL}}`
-/// 占位符，由 handler 注入流式地址（见 view/index.html）。
+/// 或由 allinone 镜像的 view-builder 阶段烤入。页面原样返回（不做任何服务端注入），
+/// 预览页自己从 URL 解析 task_id 与签名参数并拼流式地址（见 view/src/preview.ts）。
 fn preview_template_path() -> std::path::PathBuf {
     std::env::var_os("PREVIEW_TEMPLATE_PATH")
         .map(std::path::PathBuf::from)
@@ -165,6 +160,10 @@ pub async fn query_task(
 
 /// ========== 预览页 ==========
 
+/// GET /preview/{task_id}?expires=&sign= —— 验签后原样返回 view 构建的预览页（Vue SPA）。
+/// 不做任何服务端注入：预览页自己从 URL 解析 task_id / expires / sign 并拼流式地址
+/// `/api/doc/files/{task_id}?expires=&sign=`（同一签名串，见 view/src/preview.ts）；
+/// 真正的数据防护在流式接口的验签上。
 pub async fn preview_page(
     State(state): State<AppState>,
     axum::extract::Path(task_id): axum::extract::Path<String>,
@@ -182,12 +181,8 @@ pub async fn preview_page(
         return sign_error_response(e);
     }
 
-    // 复用同一签名串拼流式地址（pdf.js 分片请求都带相同 expires+sign）
-    let stream_url =
-        format!("/api/doc/files/{task_id}?expires={expires}&sign={sign_str}");
-
-    // 模板为运行时资源：allinone 镜像内置于 /app/gateway/static，本地开发需先构建
-    // 前端（cd view && ./build.sh），现场也可用 PREVIEW_TEMPLATE_PATH 指向自备模板
+    // 页面为运行时资源：allinone 镜像内置于 /app/gateway/static，本地开发需先构建
+    // 前端（cd view && ./build.sh），现场也可用 PREVIEW_TEMPLATE_PATH 指向自备页面
     let template_path = preview_template_path();
     let template = match tokio::fs::read_to_string(&template_path).await {
         Ok(t) => t,
@@ -204,8 +199,7 @@ pub async fn preview_page(
             );
         }
     };
-    let html = render_preview_html(&template, &stream_url);
-    Html(html).into_response()
+    Html(template).into_response()
 }
 
 /// ========== PDF 流式下发 ==========
@@ -361,13 +355,6 @@ mod tests {
         assert_eq!(parse_range("bytes=200-100", 1000), None);
         assert_eq!(parse_range("bytes=abc-", 1000), None);
         assert_eq!(parse_range("items=0-99", 1000), None);
-    }
-
-    #[test]
-    fn test_render_preview_html_replaces_placeholder() {
-        let html = render_preview_html("<a href=\"{{STREAM_URL}}\">x</a>", "/api/doc/files/t1?expires=1&sign=2");
-        assert!(html.contains("/api/doc/files/t1?expires=1&sign=2"));
-        assert!(!html.contains("{{STREAM_URL}}"));
     }
 
     #[test]
