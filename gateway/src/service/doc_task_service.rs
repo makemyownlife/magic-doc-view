@@ -42,10 +42,9 @@ pub struct TaskStatusData {
     /// status=success 时签发的预览地址（带签名+过期）
     #[serde(skip_serializing_if = "Option::is_none")]
     pub preview_url: Option<String>,
-    pub error_msg: String,
 }
 
-/// worker 状态回写 JSON（契约见 worker/infrastructure/status_component.py）
+/// worker 状态回写 JSON（契约见 worker/component/status_component.py）
 #[derive(Debug, Deserialize)]
 struct WorkerStatus {
     status: String,
@@ -154,6 +153,18 @@ impl DocTaskService {
             }
         }
 
+        // 任务失败统一走错误信封（code != 0，msg=失败原因），不再占用 data.error_msg：
+        // 调用方按顶层 code 分支即可，与"任务不存在"等其它错误的处理路径一致。
+        // 失败原因以 DB/worker 回写的 error_msg 为准，为空时退回常量默认文案。
+        if status == doc_task::status::FAILED {
+            let msg = if error_msg.is_empty() {
+                doc_err::DOC_TRANSCODE_FAILED.msg.to_string()
+            } else {
+                error_msg
+            };
+            return Err((doc_err::DOC_TRANSCODE_FAILED.code, msg));
+        }
+
         let preview_url = if status == doc_task::status::SUCCESS && !preview_path.is_empty() {
             Some(preview_sign_service::issue_preview_url(
                 &self.doc.preview.sign_secret,
@@ -164,7 +175,7 @@ impl DocTaskService {
             None
         };
 
-        Ok(TaskStatusData { task_id: task_id.to_string(), status, preview_url, error_msg })
+        Ok(TaskStatusData { task_id: task_id.to_string(), status, preview_url })
     }
 }
 

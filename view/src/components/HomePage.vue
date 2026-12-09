@@ -10,7 +10,6 @@ interface TaskData {
   task_id: string
   status: string
   preview_url?: string
-  error_msg?: string
 }
 
 // gateway 地址前缀：默认留空（同源相对路径）——
@@ -106,12 +105,13 @@ async function pollTask(taskId: string): Promise<string> {
     if (res.code !== 0 || !res.data) {
       throw new Error(res.msg || `查询任务失败（code=${res.code}）`)
     }
-    const { status, preview_url: previewUrl, error_msg: errMsg } = res.data
+    const { status, preview_url: previewUrl } = res.data
     if (status === 'success') {
       if (!previewUrl) throw new Error('任务成功但未返回预览地址')
       return previewUrl
     }
-    if (status === 'failed') throw new Error(errMsg || '转码失败')
+    // 任务失败由 code != 0 承载（gateway 对 failed 任务返回错误信封，msg=失败原因），
+    // code=0 时只剩 pending / transcoding 两种在途状态
     statusText.value = status === 'pending' ? '排队中…' : '转码中…'
   }
   throw new Error('轮询超时（5 分钟），请稍后重试')
@@ -126,7 +126,7 @@ async function pollTask(taskId: string): Promise<string> {
       <input
         v-model="inputUrl"
         type="text"
-        placeholder="http://example.com/file/test.docx"
+        placeholder="https://javayong.cn/pics/测试.docx"
         :disabled="busy"
       />
       <button type="submit" :disabled="busy || !inputUrl.trim()">预览</button>
