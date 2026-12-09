@@ -51,6 +51,8 @@ pub struct AppState {
     pub rate_limiter: Arc<crate::core::rate_limit_component::RateLimiterComponent>,
     /// 文档预览业务配置（队列名/产物目录/签名密钥等）
     pub doc_config: Arc<crate::core::config_component::Doc>,
+    /// 调用方签名认证配置（None = 不启用认证）
+    pub auth: Option<Arc<crate::core::config_component::AuthConfig>>,
 }
 
 impl AppState {
@@ -60,8 +62,9 @@ impl AppState {
         db: Arc<DatabaseConnection>,
         rate_limiter: Arc<crate::core::rate_limit_component::RateLimiterComponent>,
         doc_config: Arc<crate::core::config_component::Doc>,
+        auth: Option<Arc<crate::core::config_component::AuthConfig>>,
     ) -> Self {
-        Self { redis, db, rate_limiter, doc_config }
+        Self { redis, db, rate_limiter, doc_config, auth }
     }
 }
 

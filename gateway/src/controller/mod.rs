@@ -72,6 +72,18 @@ pub fn create_router(app_state: AppState) -> Router {
         .allow_headers(Any); // 允许所有请求头
 
     // ========== 创建路由 ==========
+    // 受签名保护的文档任务接口（auth 未配置时不启用，保持开放，既有调用方不受影响）
+    let doc_protected = Router::new()
+        .route("/api/doc/tasks", post(doc_controller::create_task))
+        .route("/api/doc/tasks/{task_id}", get(doc_controller::query_task));
+    let doc_protected = match app_state.auth.clone() {
+        Some(auth) => doc_protected.route_layer(axum::middleware::from_fn_with_state(
+            (*auth).clone(),
+            crate::core::auth_component::sign_auth_middleware,
+        )),
+        None => doc_protected,
+    };
+
     let app = Router::new()
         // 首页（?url= 一站式预览入口，返回 static/index.html）
         .route("/", get(doc_controller::home_page))
@@ -79,11 +91,11 @@ pub fn create_router(app_state: AppState) -> Router {
         .route("/health", get(health_check))
         // 示例接口
         .route("/api/test", get(helloworld))
-        // 文档预览链路
-        .route("/api/doc/tasks", post(doc_controller::create_task))
-        .route("/api/doc/tasks/{task_id}", get(doc_controller::query_task))
+        // 预览页与流式下发：有各自的资源级验签（expires+sign），不叠加调用方签名
         .route("/preview/{task_id}", get(doc_controller::preview_page))
         .route("/api/doc/files/{task_id}", get(doc_controller::download_file))
+        // 文档任务接口（签名认证）
+        .merge(doc_protected)
         // 静态文件：/static/<文件> → 进程 cwd 下的 static/<文件>（view 前端构建产物，
         // 由 view/build.sh 拷入或 allinone 镜像 view-builder 阶段烤入）。
         // 相对路径依赖 cwd = gateway/（restart.sh 是 cd gateway && cargo run）；

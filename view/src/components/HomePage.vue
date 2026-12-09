@@ -3,6 +3,7 @@
 // ?url=<文件地址> → POST /api/doc/tasks 创建任务 → 轮询状态 → 跳转签发的 /preview 地址
 // 无 ?url= 时展示输入框，便于手动调试
 import { onMounted, ref } from 'vue'
+import { buildSignatureHeaders } from '../utils/simple-sign'
 
 interface CommonResult<T> { code: number; msg: string; data?: T }
 interface TaskData {
@@ -16,6 +17,10 @@ interface TaskData {
 // dev 下由 vite proxy 转发到 gateway，整条链路留在 5173；生产下本页由 gateway 托管天然同源。
 // 仅当想让页面跨域直连 gateway 时才设置（.env.development 里 VITE_API_BASE=http://...:8094）
 const API_BASE = import.meta.env.VITE_API_BASE || ''
+
+// 调用方签名认证（与 gateway auth 配置对应；见 utils/simple-sign.ts）
+const CLIENT_ID = import.meta.env.VITE_CLIENT_ID || ''
+const CLIENT_SECRET = import.meta.env.VITE_CLIENT_SECRET || ''
 
 const inputUrl = ref('')
 const statusText = ref('')
@@ -42,7 +47,10 @@ async function startPreview(rawUrl: string) {
     const fileName = fileUrl.split('/').pop()?.split('?')[0] || 'document'
     const res = await fetch(`${API_BASE}/api/doc/tasks`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        ...buildSignatureHeaders(CLIENT_ID, CLIENT_SECRET),
+      },
       body: JSON.stringify({ file_url: fileUrl, file_name: fileName }),
     }).then(r => r.json() as Promise<CommonResult<{ task_id: string; status: string }>>)
     if (res.code !== 0 || !res.data) {
@@ -79,8 +87,9 @@ async function pollTask(taskId: string): Promise<string> {
   const deadline = Date.now() + 5 * 60 * 1000
   while (Date.now() < deadline) {
     await new Promise(r => setTimeout(r, 2000))
-    const res = await fetch(`${API_BASE}/api/doc/tasks/${taskId}`)
-      .then(r => r.json() as Promise<CommonResult<TaskData>>)
+    const res = await fetch(`${API_BASE}/api/doc/tasks/${taskId}`, {
+      headers: buildSignatureHeaders(CLIENT_ID, CLIENT_SECRET),
+    }).then(r => r.json() as Promise<CommonResult<TaskData>>)
     if (res.code !== 0 || !res.data) {
       throw new Error(res.msg || `查询任务失败（code=${res.code}）`)
     }

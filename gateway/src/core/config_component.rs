@@ -13,6 +13,17 @@ pub struct AppConfig {
     /// 文档预览业务配置（整段省略时全默认值）
     #[serde(default)]
     pub doc: Doc,
+    /// 调用方签名认证（douyin-assistant 同款三头：clientId/timestamp/signature）。
+    /// 整段省略 = 不启用认证（既有调用方不受影响）
+    #[serde(default)]
+    pub auth: Option<AuthConfig>,
+}
+
+/// 调用方签名认证配置
+#[derive(Debug, Serialize, Deserialize, Clone)]
+pub struct AuthConfig {
+    pub client_id: String,
+    pub client_secret: String,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]

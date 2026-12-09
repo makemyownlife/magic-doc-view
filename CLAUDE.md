@@ -19,6 +19,7 @@
 
 - **端口**：gateway `8094`，健康检查 `/health`；worker HTTP 直转 `8095`（Swagger `/docs`）
 - **队列**：Redis `docview:transcode:queue`（gateway RPUSH）→ worker BLPOP；失败任务落 `docview:transcode:dead`
+- **调用方签名认证**：`/api/doc/tasks` 建任务/查任务需带 `clientId`/`timestamp`/`signature` 三头（douyin-assistant 同款，`Base64(HMAC-SHA256(clientId+timestamp, secret))`）；配置在 gateway `auth` 段与 [view/.env.*](view/.env.development)，**删除 auth 段即不启用**；`/preview` 与流式接口走各自的资源级验签
 - **配置**：`gateway/config.yaml`、`worker/config.yaml`（默认读当前目录，`CONFIG_PATH` 可覆盖；gateway 的 database.driver 支持 `sqlite`/`mysql` 切换）
 - **表结构 DDL**：[gateway/src/repository/schema.rs](gateway/src/repository/schema.rs)
 - **LibreOffice 转码依赖**：[worker/Dockerfile](worker/Dockerfile)（已内置镜像，含中文字体与中文 locale）

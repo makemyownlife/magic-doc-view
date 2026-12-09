@@ -118,16 +118,26 @@ Redis 密码留空表示无鉴权；Redis 有密码时填上（gateway 与 worke
 取决于源文件下载速度与文档复杂度）：
 
 ```bash
+# 0. 准备调用方签名（clientId/timestamp/signature 三头，douyin-assistant 同款）
+#    signature = Base64(HMAC-SHA256(clientId + timestamp, client_secret))
+#    client_id/secret 与 gateway 配置 auth 段一致（view/.env.* 同源）
+read -r TS SIG < <(python3 -c "
+import hmac, hashlib, base64, time
+ts = str(int(time.time() * 1000))
+sig = base64.b64encode(hmac.new(b'69abcb7b-0d0f-487c-8786-17927ad62ddb', f'magic-doc-view-web{ts}'.encode(), hashlib.sha256).digest()).decode()
+print(ts, sig)
+")
+AUTH=(-H 'clientId: magic-doc-view-web' -H "timestamp: $TS" -H "signature: $SIG")
 # 1. 创建任务。file_url 必须"公网可达"：gateway 有 SSRF 校验，会拒绝内网地址
 #    （127/10/172.16/192.168 与裸主机名），本机 http.server 或 docker 网络内文件服务都过不了；
 #    扩展名须在 doc.allow_exts 白名单内（pdf/doc/docx/xls/xlsx/ppt/pptx）
 curl -s -X POST http://127.0.0.1:8094/api/doc/tasks \
-  -H 'Content-Type: application/json' \
+  -H 'Content-Type: application/json' "${AUTH[@]}" \
   -d '{"file_url": "https://<公网地址>/测试.docx", "file_name": "测试.docx"}'
-# → {"code":0,"data":{"task_id":"...","status":"pending"}}
+# → {"code":0,"data":{"task_id":"...","status":"pending"}}（缺/错签名 → HTTP 401）
 
 # 2. 轮询状态（海外源下载可能数分钟，签名有效期 1 小时足够）
-curl -s http://127.0.0.1:8094/api/doc/tasks/<task_id>
+curl -s "${AUTH[@]}" http://127.0.0.1:8094/api/doc/tasks/<task_id>
 # → status=success 时返回带 expires + sign 的 preview_url
 
 # 3. 浏览器打开预览页（pdf.js 渲染，支持分片加载）

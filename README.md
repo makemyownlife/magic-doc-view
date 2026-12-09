@@ -18,7 +18,7 @@
 | 方法 | 路径 | 说明 |
 |------|------|------|
 | GET | `/` | 首页：`?url=<文件地址>` 一站式预览（前端建任务→轮询→跳转 `/preview`），无 `?url=` 时展示输入框 |
-| POST | `/api/doc/tasks` | 创建转码任务：`{"file_url": "https://.../a.docx"}`（SSRF 校验 + 扩展名白名单） |
+| POST | `/api/doc/tasks` | 创建转码任务：`{"file_url": "https://.../a.docx"}`（需签名头，见下文验收示例；SSRF 校验 + 扩展名白名单） |
 | GET | `/api/doc/tasks/{task_id}` | 查询状态；`status=success` 时返回带签名+过期的 `preview_url` |
 | GET | `/preview/{task_id}?expires=&sign=` | 预览页（验签后原样返回 view 构建的 Vue 页面，页面自行拼流式地址） |
 | GET | `/api/doc/files/{task_id}?expires=&sign=` | PDF 流式下发（支持 Range，206 分片） |
@@ -30,14 +30,24 @@
 前置：`deployment/allinone` 已构建并启动（`./build.sh && ./start.sh`，Redis 可达）。
 
 ```bash
+# 0. 准备调用方签名（clientId/timestamp/signature 三头，douyin-assistant 同款）
+#    signature = Base64(HMAC-SHA256(clientId + timestamp, client_secret))
+#    client_id/secret 与 gateway 配置 auth 段一致（view/.env.* 同源）
+read -r TS SIG < <(python3 -c "
+import hmac, hashlib, base64, time
+ts = str(int(time.time() * 1000))
+sig = base64.b64encode(hmac.new(b'69abcb7b-0d0f-487c-8786-17927ad62ddb', f'magic-doc-view-web{ts}'.encode(), hashlib.sha256).digest()).decode()
+print(ts, sig)
+")
+AUTH=(-H 'clientId: magic-doc-view-web' -H "timestamp: $TS" -H "signature: $SIG")
 # 1. 创建任务。file_url 必须公网可达（gateway SSRF 校验拒绝内网地址），
 #    扩展名在白名单内（pdf/doc/docx/xls/xlsx/ppt/pptx）
-curl -s -X POST http://127.0.0.1:8094/api/doc/tasks -H 'Content-Type: application/json' \
+curl -s -X POST http://127.0.0.1:8094/api/doc/tasks -H 'Content-Type: application/json' "${AUTH[@]}" \
   -d '{"file_url": "https://<公网地址>/测试.docx", "file_name": "测试.docx"}'
-# → {"code":0,"data":{"task_id":"...","status":"pending"}}
+# → {"code":0,"data":{"task_id":"...","status":"pending"}}（缺/错签名 → HTTP 401）
 
 # 2. 轮询状态，status=success 时返回带签名与过期时间的 preview_url
-curl -s http://127.0.0.1:8094/api/doc/tasks/<task_id>
+curl -s "${AUTH[@]}" http://127.0.0.1:8094/api/doc/tasks/<task_id>
 
 # 3. 浏览器打开 preview_url，pdf.js 渲染 PDF；产物在 deployment/allinone/data/preview/
 open "http://127.0.0.1:8094<preview_url>"

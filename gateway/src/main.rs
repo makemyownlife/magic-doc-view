@@ -80,8 +80,14 @@ async fn start_services() -> anyhow::Result<()> {
     }
     let doc_config = std::sync::Arc::new(config.doc.clone());
 
+    if let Some(auth) = &config.auth {
+        log::info!("调用方签名认证已启用: clientId={}", auth.client_id);
+    }
+    let auth_config = config.auth.clone().map(std::sync::Arc::new);
+
     // 创建应用状态
-    let app_state = core::db_component::AppState::new(redis, db, rate_limiter, doc_config);
+    let app_state =
+        core::db_component::AppState::new(redis, db, rate_limiter, doc_config, auth_config);
 
     // 挂载 controller 提供的所有路由
     let app: Router = controller::create_router(app_state);

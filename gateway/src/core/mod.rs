@@ -1,3 +1,4 @@
+pub mod auth_component;
 pub mod config_component;
 pub mod db_component;
 pub mod lock_component;

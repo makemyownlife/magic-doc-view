@@ -55,6 +55,13 @@ rate_limit:
     preview: 10            # 文档预览，限制 10
 
 # 文档预览业务配置（status key / 队列名与 worker/config.yaml 的 transcode 段为同一契约，改动需同步）
+
+# 调用方签名认证（douyin-assistant 同款三头：clientId/timestamp/signature）
+# 签名算法：Base64(HMAC-SHA256(clientId + timestamp, clientSecret))，与 view/.env.* 保持一致。
+# 删除本段 = 不启用认证。时间戳仅参与签名、暂不校验新鲜度（如需防重放可加过期窗口）
+auth:
+  client_id: "magic-doc-view-web"
+  client_secret: "69abcb7b-0d0f-487c-8786-17927ad62ddb"
 doc:
   transcode_queue: "docview:transcode:queue"   # 转码任务队列（gateway RPUSH → worker BLPOP）
   output_dir: "../worker/data/preview"         # 转码产物目录，与 worker 共享；本地联调 gateway cwd 为 gateway/，指到 worker 的产物目录
