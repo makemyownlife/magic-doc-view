@@ -59,12 +59,26 @@ async fn helloworld(State(state): State<AppState>) -> CommonResult<String> {
 }
 
 // 404 响应（用于未匹配的路由）：
-// /api/* 保持 JSON（接口调用方）；其余路径 302 到浏览器错误页（?code=&msg= 带文案）
+// /api/* 保持 JSON（接口调用方）；其余路径原地渲染错误页（地址栏不变，
+// 无 ?msg= 时页面展示默认文案"很抱歉，您当前访问的页面不存在..."）
 async fn not_found(uri: axum::http::Uri) -> Response {
     if uri.path().starts_with("/api/") {
-        (StatusCode::NOT_FOUND, Json(CommonResult::<()>::error(404, "接口不存在"))).into_response()
-    } else {
-        doc_controller::error_page_redirect(404, "%E9%A1%B5%E9%9D%A2%E4%B8%8D%E5%AD%98%E5%9C%A8")
+        return (
+            StatusCode::NOT_FOUND,
+            Json(CommonResult::<()>::error(404, "接口不存在")),
+        )
+            .into_response();
+    }
+    match tokio::fs::read_to_string("static/error.html").await {
+        Ok(html) => (StatusCode::NOT_FOUND, axum::response::Html(html)).into_response(),
+        Err(e) => {
+            log::error!("读取错误页失败 static/error.html err={e}");
+            (
+                StatusCode::NOT_FOUND,
+                Json(CommonResult::<()>::error(404, "页面不存在")),
+            )
+                .into_response()
+        }
     }
 }
 

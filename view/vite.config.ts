@@ -1,26 +1,29 @@
+import { readFileSync } from 'node:fs'
 import { type Plugin, defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
 
 // MPA 双入口：index.html（首页，?url= 一站式预览） + preview.html（gateway /preview 渲染的模板）
 const r = (p: string) => new URL(p, import.meta.url).pathname
 
-// dev 下未知路径 → 302 到插画错误页（/static/error.html，经代理落在 gateway），
-// 与生产 gateway 的 404 兜底行为一致，避免 vite 原生的白板 "HTTP ERROR 404"。
+// dev 下未知路径 → 原地渲染插画错误页（地址栏保持原路径不变），避免 vite 原生的
+// 白板 "HTTP ERROR 404"。与生产 gateway 的 404 兜底行为一致。
 // 只拦"浏览器页面导航"（Accept: text/html 且非 .html 结尾），不影响模块加载与代理前缀。
 function errorPageFallback(): Plugin {
   return {
     name: 'docview-error-page-fallback',
     configureServer(server) {
+      const errorHtmlPath = r('public/error.html')
       server.middlewares.use((req, res, next) => {
         const url = req.url ?? ''
         if (req.method !== 'GET' || !req.headers.accept?.includes('text/html')) return next()
         if (url === '/' || url.endsWith('.html') || /^\/(api|preview|static)\//.test(url)) return next()
-        res.statusCode = 302
-        res.setHeader(
-          'Location',
-          `/static/error.html?code=404&msg=${encodeURIComponent('页面不存在')}`
-        )
-        res.end()
+        try {
+          res.statusCode = 404
+          res.setHeader('Content-Type', 'text/html; charset=utf-8')
+          res.end(readFileSync(errorHtmlPath, 'utf-8'))
+        } catch {
+          next()
+        }
       })
     },
   }
