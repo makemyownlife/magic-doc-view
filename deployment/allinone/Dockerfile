@@ -42,9 +42,12 @@ RUN mkdir -p src &&\
     echo "fn main() {}" > src/main.rs &&\
     cargo build --release
 
-# 真实源码：依赖产物已缓存，这里只重编译 gateway 自身的 lib + bin（秒级）
+# 真实源码：依赖产物已缓存，这里只重编译 gateway 自身的 lib + bin（秒级）。
+# touch 不能省：BuildKit COPY 保留上下文文件的旧 mtime，而依赖层里假入口文件的
+# mtime 是构建时刻（更新），cargo 的增量判定会误判"源码未变"而跳过重编，
+# 导致镜像里留下假入口编译出的空二进制（gateway 启动即退、无任何输出）
 COPY gateway/src ./src
-RUN cargo build --release
+RUN find src -type f -exec touch {} + && cargo build --release
 
 # ============ 阶段 2：构建 view 前端 ============
 # 产物（首页 index.html + 预览页模板 preview.html + assets/）烤入 /app/gateway/static/，
