@@ -82,7 +82,8 @@ pub fn create_router(app_state: AppState) -> Router {
         .route("/api/doc/tasks/{task_id}", get(doc_controller::query_task))
         .route("/preview/{task_id}", get(doc_controller::preview_page))
         .route("/api/doc/files/{task_id}", get(doc_controller::download_file))
-        // 静态文件（本地开发用）：/static/<文件> → 进程 cwd 下的 static/<文件>。
+        // 静态文件：/static/<文件> → 进程 cwd 下的 static/<文件>（view 前端构建产物，
+        // 由 view/build.sh 拷入或 allinone 镜像 view-builder 阶段烤入）。
         // 相对路径依赖 cwd = gateway/（restart.sh 是 cd gateway && cargo run）；
         // 换 cwd 启动会 404，届时改成配置项或绝对路径。
         .nest_service("/static", ServeDir::new("static"))

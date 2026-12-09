@@ -16,7 +16,7 @@
 | `healthcheck.py` | 容器 healthcheck 探活脚本（gateway + worker 双探活） |
 | `config/gateway.yaml` | gateway 现场配置（compose 挂载 `/config` 目录，`GATEWAY_CONFIG_PATH` 指向） |
 | `config/worker.yaml` | worker 现场配置（compose 挂载 `/config` 目录，`WORKER_CONFIG_PATH` 指向） |
-| `static/` | 预览页模板覆盖目录（镜像已内置默认模板，需要替换时才用） |
+| `static/` | 预览页覆盖目录（镜像已内置 view 前端构建产物，需要整体替换时才用） |
 | `build.sh` | 构建镜像（`-p` 指定平台，`-s` 额外导出 tar） |
 | `start.sh` / `stop.sh` / `restart.sh` / `status.sh` / `log.sh` | 启停与查看 |
 
@@ -26,7 +26,7 @@
 /app/bin/gateway            gateway 可执行文件
 /app/gateway/               gateway 的 cwd
 ├── config.yaml             配置（镜像内默认副本；现场配置经 /config 挂载定向）
-├── static/                 预览页模板（镜像内置默认副本，可覆盖）
+├── static/                 view 前端构建产物（镜像内置，可覆盖）
 ├── logs/                   gateway 日志
 └── data/                   SQLite 数据文件
 /app/worker/                worker 的 cwd
@@ -94,15 +94,19 @@ vim config/worker.yaml
 
 Redis 密码留空表示无鉴权；Redis 有密码时填上（gateway 与 worker 都要填）。
 
-## 预览页模板
+## 预览页
 
 `/preview/{task_id}` 读取 `static/preview.html`（相对 gateway 进程 cwd）作为模板，运行时把
-`{{STREAM_URL}}` 替换成 PDF 流式地址。镜像已内置一份默认模板（源码 `gateway/static/preview.html`），
-**开箱即用**；需要替换（如把 pdf.js 换成自托管版本）时，把 `preview.html` 放进
+`{{STREAM_URL}}` 替换成 PDF 流式地址。
+
+模板即 **view/（Vue 3）前端构建产物**：镜像构建时由 Dockerfile 的 `view-builder` 阶段
+现场编译烤入 `/app/gateway/static/`，**开箱即用**（pdf.js 已本地打包，内网部署无 CDN 依赖）。
+前端源码改动后重新 `./build.sh` 即可。
+
+需要整体替换预览页时（不重新构建镜像）：把一份含 `preview.html` 的 `static/` 目录放进
 `deployment/allinone/static/` 并取消 `docker-compose.yml` 中 static 挂载行的注释。
 
-模板必须保留 `{{STREAM_URL}}` 占位符。内网环境请把 pdf.js 一并自托管（把 CDN 地址换成同源路径），
-否则外网不可达时预览页会白屏。
+模板必须保留 `{{STREAM_URL}}` 占位符。
 
 换路径（不想动 static 目录时）：启动容器时设环境变量 `PREVIEW_TEMPLATE_PATH=/绝对路径/preview.html`。
 

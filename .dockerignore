@@ -35,6 +35,12 @@ deployment/allinone/tmp/
 deployment/allinone/.env
 deployment/allinone/*.tar
 
+# view（前端）本地产物：镜像内的前端由 allinone Dockerfile 的 view-builder 阶段现场构建
+view/node_modules/
+view/dist/
+# gateway/static 是本地开发构建产物落点，镜像内由 view-builder 产物覆盖
+gateway/static/
+
 # 与镜像无关的目录
 docs/
 references/

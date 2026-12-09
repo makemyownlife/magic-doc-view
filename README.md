@@ -8,6 +8,7 @@
 |------|------|------|
 | [gateway/](gateway/) | Rust (Axum + Sea-ORM) | 网关接收层与预览展示，端口 8094 |
 | [worker/](worker/) | Python | 转码 worker，消费 Redis 队列调用 LibreOffice 转码 |
+| [view/](view/) | Vue 3 + Vite | 前端（预览页），构建产物拷入 gateway/static/ |
 | [deployment/](deployment/) | Docker | 部署编排：mysql / redis / gateway / worker |
 
 任务流转：gateway 把转码任务 RPUSH 到 Redis 队列 `docview:transcode:queue`，worker BLPOP 消费并转码，失败任务落入 `docview:transcode:dead`。
@@ -18,7 +19,7 @@
 |------|------|------|
 | POST | `/api/doc/tasks` | 创建转码任务：`{"file_url": "https://.../a.docx"}`（SSRF 校验 + 扩展名白名单） |
 | GET | `/api/doc/tasks/{task_id}` | 查询状态；`status=success` 时返回带签名+过期的 `preview_url` |
-| GET | `/preview/{task_id}?expires=&sign=` | 预览页（pdf.js 渲染） |
+| GET | `/preview/{task_id}?expires=&sign=` | 预览页（view 前端渲染，pdf.js 本地打包） |
 | GET | `/api/doc/files/{task_id}?expires=&sign=` | PDF 流式下发（支持 Range，206 分片） |
 
 入队 payload 与 worker 状态回写 JSON 是**两侧契约**，详见 [gateway/README.md](gateway/README.md) 与 [worker/README.md](worker/README.md)。

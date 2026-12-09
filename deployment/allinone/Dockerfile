@@ -3,7 +3,7 @@
 # 设计目标：企业现场一次部署，只需一个容器 + 一个外部 Redis。
 # 两个进程通过 Redis 队列和共享产物目录 /data/preview 协作，彼此不发起 HTTP 调用。
 #
-# 构建上下文是仓库根（需要 gateway/ 与 worker/ 两个源码目录）：
+# 构建上下文是仓库根（需要 gateway/、worker/、view/ 三个源码目录）：
 #   docker build -f deployment/allinone/Dockerfile .
 # 或用同目录的 build.sh（会自动定位仓库根并处理镜像 tag）。
 
@@ -36,7 +36,20 @@ ENV CARGO_REGISTRIES_CRATES_IO_PROTOCOL=sparse
 
 RUN cargo build --release
 
-# ============ 阶段 2：运行时（Python + LibreOffice + gateway 二进制）============
+# ============ 阶段 2：构建 view 前端 ============
+# 产物（index.html + assets/）烤入 /app/gateway/static/，/static 路由与 /preview 模板开箱可用。
+# npm 源换 npmmirror（国内直连 npm 官方源常超时）
+FROM docker.m.daocloud.io/node:20-slim AS view-builder
+
+WORKDIR /build
+
+COPY view/package.json view/package-lock.json ./
+RUN npm ci --registry=https://registry.npmmirror.com
+
+COPY view/ ./
+RUN npm run build
+
+# ============ 阶段 3：运行时（Python + LibreOffice + gateway 二进制）============
 FROM docker.m.daocloud.io/python:3.11-slim
 
 WORKDIR /app
@@ -93,11 +106,15 @@ RUN pip install --no-cache-dir -r /tmp/requirements.txt -i https://pypi.tuna.tsi
 # （worker 的 config.yaml 与 logs/ 都按 cwd 相对路径解析）
 COPY worker/ /app/worker/
 
-# gateway 目录整体拷贝：/app/gateway 同时是 gateway 进程的 cwd，
-# static/（预览页模板 + 静态资源）随目录一并进入镜像，/static 路由开箱可用。
+# gateway 目录整体拷贝：/app/gateway 同时是 gateway 进程的 cwd。
 # 构建产物 target/ 与运行产物 logs/ data/ 已被 .dockerignore 排除；
 # 目录里的开发用 config.yaml 会被下方 COPY 的现场默认配置覆盖
 COPY gateway/ /app/gateway/
+
+# view 前端构建产物 → /app/gateway/static/（/static 路由 + /preview 页模板）；
+# gateway 的 /preview 读取的模板文件名固定为 preview.html，与 view/build.sh 行为一致
+COPY --from=view-builder /build/dist/ /app/gateway/static/
+RUN mv /app/gateway/static/index.html /app/gateway/static/preview.html
 
 # gateway 二进制
 COPY --from=gateway-builder /build/target/release/gateway /app/bin/gateway

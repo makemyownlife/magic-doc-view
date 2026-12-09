@@ -29,7 +29,7 @@ src/
 │   ├── schema.rs              # 双方言 DDL（doc_task 表）+ 启动建表
 │   └── doc_task.rs            # doc_task Entity + Repository
 ├── domain/            # DO/DTO/错误码（CommonResult、doc_view 错误码段）
-├── static/preview.html        # 预览页模板（pdf.js 走 CDN，生产需自托管）
+├── static/                    # 前端构建产物落点（view/build.sh 拷入，gitignore，不进版本库）
 └── job/               # 定时任务（tokio-cron-scheduler）
 ```
 

@@ -33,8 +33,9 @@ fn render_preview_html(template: &str, stream_url: &str) -> String {
 /// 预览页模板路径：默认取进程 cwd 下的 static/preview.html（与 /static 静态路由同目录），
 /// 可用环境变量 PREVIEW_TEMPLATE_PATH 覆盖。
 ///
-/// 模板是运行时资源而非编译期内嵌：现场可自行替换（如把 pdf.js 换成本地自托管版本），
-/// 无需重新编译镜像。模板中必须保留 `{{STREAM_URL}}` 占位符，由 handler 注入流式地址。
+/// 模板即前端构建产物：由 view/（Vue 3）构建后经 view/build.sh 拷入本地 gateway/static/，
+/// 或由 allinone 镜像的 view-builder 阶段烤入。模板中必须保留 `{{STREAM_URL}}`
+/// 占位符，由 handler 注入流式地址（见 view/index.html）。
 fn preview_template_path() -> std::path::PathBuf {
     std::env::var_os("PREVIEW_TEMPLATE_PATH")
         .map(std::path::PathBuf::from)
@@ -150,7 +151,8 @@ pub async fn preview_page(
     let stream_url =
         format!("/api/doc/files/{task_id}?expires={expires}&sign={sign_str}");
 
-    // 模板为运行时资源：现场自行提供 static/preview.html（可挂载覆盖镜像内副本）
+    // 模板为运行时资源：allinone 镜像内置于 /app/gateway/static，本地开发需先构建
+    // 前端（cd view && ./build.sh），现场也可用 PREVIEW_TEMPLATE_PATH 指向自备模板
     let template_path = preview_template_path();
     let template = match tokio::fs::read_to_string(&template_path).await {
         Ok(t) => t,
@@ -161,9 +163,9 @@ pub async fn preview_page(
                 e
             );
             return error_response(
-                StatusCode::INTERNAL_SERVER_ERROR,
+                StatusCode::SERVICE_UNAVAILABLE,
                 ErrorCodeConstants::INTERNAL_SERVER_ERROR.code,
-                "预览页模板缺失或不可读",
+                "预览页前端产物缺失：请在 view/ 目录执行 ./build.sh（allinone 镜像已内置，无需构建）",
             );
         }
     };

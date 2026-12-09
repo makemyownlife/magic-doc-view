@@ -4,3 +4,5 @@ logs
 .DS_Store
 .idea
 data/
+# 前端构建产物（由 view/build.sh 从 view/dist 拷入，不进版本库）
+/static/
