@@ -5,8 +5,16 @@ services:
 
     container_name: doc-view-allinone
     restart: unless-stopped
-    # 等待最长 300s 的在途 LibreOffice 任务自行超时并回写终态
-    stop_grace_period: 330s
+    # 优雅退出预算：单任务最坏路径 = 下载 60s + LibreOffice 转码 300s = 360s，
+    # 宽限期必须覆盖它，否则容器被强杀、任务状态永久停在 transcoding
+    stop_grace_period: 390s
+
+    # 资源上限：畸形文档可能让 LibreOffice 内存失控，无界时会拖垮宿主机其他容器。
+    # 4GB 预算 ≈ Python worker 0.5G + 2×soffice 2.4G + 余量；pids_limit 防异常文档
+    # 导致进程数无限增长
+    mem_limit: 4g
+    cpus: 3.0
+    pids_limit: 256
 
     ports:
       # gateway 对外 API（/health、/api/doc/*、/preview/*）

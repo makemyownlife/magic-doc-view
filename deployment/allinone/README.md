@@ -168,8 +168,11 @@ docker load -i doc-view-allinone:1.0.0-amd64.tar
   Redis 配置默认指向 `my-redis`（deployment/redis 编排的容器名，同在 `docview-shared` 网络）；
   用**独立启动**（`docker run`）的 Redis 时，名字解析不通，需手动接入共享网络：
   `docker network connect docview-shared <redis容器名>`（或改两份配置的 `redis.host` 指向 IP）。
-- **优雅退出**：容器 `stop_grace_period` 为 330 秒，覆盖 worker 最长 300 秒的在途
-  LibreOffice 任务；`./stop.sh` 会等它自己收尾。
+- **优雅退出**：容器 `stop_grace_period` 为 390 秒，覆盖 worker 最坏单任务路径
+  （下载 60s + 转码 300s = 360s）；`./stop.sh` 会等它自己收尾。
+- **资源上限**：容器限 `mem_limit: 4g` / `cpus: 3` / `pids_limit: 256`（4GB ≈ Python
+  worker 0.5G + 2×soffice 2.4G + 余量）。畸形文档导致内存失控时只死本容器，
+  不拖垮宿主机；soffice 被 OOM kill 时任务报"转码失败"。
 - **持久化**：`data/`（SQLite + 转码产物）、`logs/`、`tmp/` 都在宿主机挂载目录，
   `./stop.sh` 不会删除。转码产物不清理会持续占空间，按需定期清理 `data/preview/`。
 - **MySQL**：默认用 SQLite（零外部依赖）。需要 MySQL 时改 `config/gateway.yaml` 的

@@ -50,6 +50,9 @@ class OfficeConfig:
 
     executable: str = "soffice"
     pool_size: int = 2
+    # 排队等待槽位的超时：超过即任务失败（状态回写 failed），避免任务在
+    # semaphore 上无限挂起（状态已写 transcoding 但实际在排队，停止时也无法及时退出）
+    queue_timeout_secs: int = 60
     startup_timeout_secs: int = 15
     task_timeout_secs: int = 300
     shutdown_grace_secs: int = 5

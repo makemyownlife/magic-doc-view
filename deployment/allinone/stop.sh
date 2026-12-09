@@ -23,7 +23,7 @@ if [ "$RUNNING" -eq 0 ]; then
 fi
 
 echo -e "${YELLOW}停止 Doc View AllInOne 服务...${NC}"
-# 在途 LibreOffice 任务最长 300s，容器已配 stop_grace_period: 330s，此处等待其优雅退出
+# 最坏单任务 = 下载 60s + 转码 300s = 360s，容器已配 stop_grace_period: 390s，此处等待其优雅退出
 docker compose down
 
 echo -e "\n${GREEN}========================================${NC}"

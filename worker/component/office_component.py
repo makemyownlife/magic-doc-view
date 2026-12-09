@@ -110,7 +110,14 @@ class LibreOfficeComponent(OfficeComponent):
         if not self._running:
             raise ConversionError("LibreOfficeComponent 未启动")
 
-        with self._slots:
+        # 排队等待槽位有上限：无限等待会让任务在"已回写 transcoding 但实际在排队"
+        # 的状态下挂死，停止时也无法及时退出（stop_event 对阻塞在 acquire 的线程无效）
+        timeout = self._config.queue_timeout_secs
+        if not self._slots.acquire(timeout=timeout):
+            raise ConversionError(
+                f"转换排队超时（{timeout}s）：并发槽已满（pool_size={self._config.pool_size}）"
+            )
+        try:
             return self._convert_with_slot(
                 source_path.resolve(),
                 task_dir.resolve(),
@@ -118,6 +125,8 @@ class LibreOfficeComponent(OfficeComponent):
                 task_id,
                 file_ext,
             )
+        finally:
+            self._slots.release()
 
     def _convert_with_slot(
         self,
@@ -141,15 +150,20 @@ class LibreOfficeComponent(OfficeComponent):
         env["HOME"] = str(task_dir)
         env["TMPDIR"] = str(temp_dir)
 
-        process = subprocess.Popen(
-            command,
-            stdin=subprocess.DEVNULL,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            env=env,
-            start_new_session=True,
-        )
+        # Popen 与进程注册必须在同一临界区内完成，并在锁内复查 _running：
+        # 否则 stop() 先快照进程集合、convert() 后注册，新进程会逃过 stop 的终止
+        # 逻辑成为孤儿 soffice
         with self._process_lock:
+            if not self._running:
+                raise ConversionError("LibreOfficeComponent 已停止，取消转换")
+            process = subprocess.Popen(
+                command,
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                env=env,
+                start_new_session=True,
+            )
             self._processes.add(process)
         try:
             stdout, stderr = process.communicate(timeout=self._config.task_timeout_secs)

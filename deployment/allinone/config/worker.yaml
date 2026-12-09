@@ -25,6 +25,7 @@ queue:
 office:
   executable: "/usr/bin/soffice"
   pool_size: 2
+  queue_timeout_secs: 60   # 排队等待转换槽位的上限，超过任务直接失败
   startup_timeout_secs: 15
   task_timeout_secs: 300
   shutdown_grace_secs: 5
