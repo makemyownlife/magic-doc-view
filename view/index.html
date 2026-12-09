@@ -3,10 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>文档预览</title>
-  <!-- gateway 的 /preview/{task_id} 在返回本页前会把 {{STREAM_URL}} 替换为带签名的 PDF 流式地址；
-       本地 dev（npm run dev）下不做替换，回退到 ?stream= 查询参数（见 src/preview.ts） -->
-  <script>window.STREAM_URL = "{{STREAM_URL}}";</script>
+  <title>文档预览服务</title>
+  <!-- 首页：支持 ?url=<文件地址> 一站式预览（创建任务 → 轮询 → 跳转签发的 /preview 地址） -->
 </head>
 <body>
   <div id="app"></div>

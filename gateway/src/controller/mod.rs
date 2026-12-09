@@ -73,6 +73,8 @@ pub fn create_router(app_state: AppState) -> Router {
 
     // ========== 创建路由 ==========
     let app = Router::new()
+        // 首页（?url= 一站式预览入口，返回 static/index.html）
+        .route("/", get(doc_controller::home_page))
         // 健康检查接口
         .route("/health", get(health_check))
         // 示例接口

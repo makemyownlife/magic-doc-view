@@ -1,5 +1,6 @@
 //! 文档预览相关接口
 //!
+//! - GET  /                     首页（?url= 一站式预览入口，前端驱动建任务+轮询）
 //! - POST /api/doc/tasks        创建转码任务（限流 upload 场景）
 //! - GET  /api/doc/tasks/{id}   查询任务状态（success 时返回签发的预览地址）
 //! - GET  /preview/{id}         预览页（验签 → 内嵌 pdf.js 的 HTML）
@@ -40,6 +41,40 @@ fn preview_template_path() -> std::path::PathBuf {
     std::env::var_os("PREVIEW_TEMPLATE_PATH")
         .map(std::path::PathBuf::from)
         .unwrap_or_else(|| std::path::PathBuf::from("static/preview.html"))
+}
+
+/// 首页模板路径：默认取进程 cwd 下的 static/index.html（view 构建产物的首页入口），
+/// 可用环境变量 HOME_TEMPLATE_PATH 覆盖。
+fn home_template_path() -> std::path::PathBuf {
+    std::env::var_os("HOME_TEMPLATE_PATH")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| std::path::PathBuf::from("static/index.html"))
+}
+
+/// ========== 首页（?url= 一站式预览入口） ==========
+
+/// GET / —— 返回首页（static/index.html，原样返回，无占位符替换）。
+/// 首页由前端驱动：读 ?url= → 创建转码任务 → 轮询 → 跳转签发的 /preview 地址。
+pub async fn home_page() -> Response {
+    // 模板为运行时资源：allinone 镜像内置于 /app/gateway/static，本地开发需先构建
+    // 前端（cd view && ./build.sh），现场也可用 HOME_TEMPLATE_PATH 指向自备模板
+    let template_path = home_template_path();
+    let template = match tokio::fs::read_to_string(&template_path).await {
+        Ok(t) => t,
+        Err(e) => {
+            log::error!(
+                "读取首页模板失败 path={} err={}",
+                template_path.display(),
+                e
+            );
+            return error_response(
+                StatusCode::SERVICE_UNAVAILABLE,
+                ErrorCodeConstants::INTERNAL_SERVER_ERROR.code,
+                "首页前端产物缺失：请在 view/ 目录执行 ./build.sh（allinone 镜像已内置，无需构建）",
+            );
+        }
+    };
+    Html(template).into_response()
 }
 
 /// 统一错误响应：HTTP 状态码 + CommonResult JSON

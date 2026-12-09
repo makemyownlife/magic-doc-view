@@ -22,7 +22,10 @@
 - **配置**：`gateway/config.yaml`、`worker/config.yaml`（默认读当前目录，`CONFIG_PATH` 可覆盖；gateway 的 database.driver 支持 `sqlite`/`mysql` 切换）
 - **表结构 DDL**：[gateway/src/repository/schema.rs](gateway/src/repository/schema.rs)
 - **LibreOffice 转码依赖**：[worker/Dockerfile](worker/Dockerfile)（已内置镜像，含中文字体与中文 locale）
-- **预览页前端**：源码在 [view/](view/)（Vue 3 + Vite，pdf.js 本地打包）；`./view/build.sh` 构建并拷入 `gateway/static/`。运行时 gateway 从 `static/preview.html` 读（相对 gateway 进程 cwd），`{{STREAM_URL}}` 为占位符，`PREVIEW_TEMPLATE_PATH` 可覆盖路径；allinone 镜像由 view-builder 阶段烤入产物（gateway 单独镜像不含前端，预览页不可用）
+- **前端**：源码在 [view/](view/)（Vue 3 + Vite MPA 双入口，pdf.js 本地打包）；`./view/build.sh` 构建并拷入 `gateway/static/`。两个页面：
+  - **首页** `index.html`（gateway `/` 路由，`HOME_TEMPLATE_PATH` 可覆盖）：`?url=<文件地址>` 一站式预览——前端建任务 → 轮询 → 跳转签发的 `/preview` 地址；无 `?url=` 时展示输入框
+  - **预览页** `preview.html`（gateway `/preview/{task_id}` 渲染）：`{{STREAM_URL}}` 为占位符，`PREVIEW_TEMPLATE_PATH` 可覆盖路径
+  - 分离调试：`cd view && npm run dev`（vite:5173），页面经 `VITE_API_BASE`（[.env.development](view/.env.development)，默认 `http://127.0.0.1:8094`）**直连** gateway，无 vite 代理（依赖 gateway CORS 放开，与 `../douyin-assistant/` 的 douyin-agent 同模式）；生产 `.env.production` 留空即同源相对路径；allinone 镜像由 view-builder 阶段烤入产物（gateway 单独镜像不含前端）
 
 ## 本地开发速查
 
