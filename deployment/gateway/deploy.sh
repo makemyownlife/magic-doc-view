@@ -88,7 +88,7 @@ COMPOSE_NETWORK="docview-shared"
 # SERVICE_PORT: 服务监听的端口号
 #               容器内部服务端口，也是对外映射的端口
 #               格式: "外部端口:内部端口" 在 docker-compose.yml 中配置
-SERVICE_PORT="8092"
+SERVICE_PORT="8094"
 
 # 远程部署配置
 CLOUD_SSH_HOST="114.132.235.42"
@@ -97,9 +97,9 @@ CLOUD_SSH_USER="root"
 CLOUD_STATIC_DIR="/data/service/static/docker"
 CLOUD_SERVICE_DIR="/data/service"
 
-# 脚本目录（本部署包位于仓库根 deployment/，子项目源码在仓库的 doc-view-gateway/）
+# 脚本目录（本部署包位于仓库根 deployment/，子项目源码在仓库的 gateway/）
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-PROJECT_DIR="$(cd "$SCRIPT_DIR/../.." && pwd)/doc-view-gateway"
+PROJECT_DIR="$(cd "$SCRIPT_DIR/../.." && pwd)/gateway"
 cd "$PROJECT_DIR"
 
 # ============================================
@@ -287,7 +287,7 @@ REMOTE_IMAGE_PATH="${CLOUD_STATIC_DIR}/${IMAGE_NAME}/${FULL_IMAGE_NAME}.tar"
 # ============================================
 # 脚本目录
 # ============================================
-PROJECT_DIR="$(cd "$SCRIPT_DIR/../.." && pwd)/doc-view-gateway"
+PROJECT_DIR="$(cd "$SCRIPT_DIR/../.." && pwd)/gateway"
 cd "$PROJECT_DIR"
 
 # ============================================

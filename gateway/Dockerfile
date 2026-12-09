@@ -1,4 +1,4 @@
-FROM docker.m.daocloud.io/rust:1.92-slim AS builder
+FROM docker.m.daocloud.io/rust:1.93-slim AS builder
 
 WORKDIR /app
 

@@ -48,11 +48,11 @@ COMPOSE_NETWORK="docview-shared"
 # SERVICE_PORT: 服务监听的端口号
 #               容器内部服务端口，也是对外映射的端口
 #               格式: "外部端口:内部端口" 在 docker-compose.yml 中配置
-SERVICE_PORT="8092"
+SERVICE_PORT="8094"
 
-# 脚本目录（本部署包位于仓库根 deployment/，子项目源码在仓库的 doc-view-gateway/）
+# 脚本目录（本部署包位于仓库根 deployment/，子项目源码在仓库的 gateway/）
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-PROJECT_DIR="$(cd "$SCRIPT_DIR/../.." && pwd)/doc-view-gateway"
+PROJECT_DIR="$(cd "$SCRIPT_DIR/../.." && pwd)/gateway"
 cd "$PROJECT_DIR"
 
 # 默认平台：amd64（云服务器为 AMD64；需要时用 -p arm64 / -p local 覆盖）
