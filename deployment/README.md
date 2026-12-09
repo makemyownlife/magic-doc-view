@@ -63,6 +63,24 @@ deployment/
 allinone 详见 [allinone/README.md](allinone/README.md)。两者互斥：同一个现场只选一种，
 不要同时起 `doc-view-gateway` / `doc-view-worker` 与 `doc-view-allinone`（端口会冲突）。
 
+## 构建约定（Dockerfile 放哪、上下文是什么）
+
+镜像配方跟着代码走，不为目录整齐强行统一位置：
+
+| 镜像 | Dockerfile | 构建上下文 | 构建命令（入口脚本） |
+|---|---|---|---|
+| doc-view-gateway | [gateway/Dockerfile](../gateway/Dockerfile) | `gateway/`（模块目录） | `deployment/gateway/build.sh` |
+| doc-view-worker | [worker/Dockerfile](../worker/Dockerfile) | `worker/`（模块目录） | `deployment/worker/build.sh` |
+| doc-view-allinone | [deployment/allinone/Dockerfile](allinone/Dockerfile) | **仓库根**（需要读 gateway/ 与 worker/ 两份源码） | `deployment/allinone/build.sh` |
+
+约定三条：
+
+1. **单模块镜像**：Dockerfile 放模块根目录，构建上下文就是该模块目录（如 `docker build gateway/`）
+2. **聚合 / 部署形态专用镜像**：Dockerfile 放对应 `deployment/<形态>/`，并在 Dockerfile 头部注释写明所需的构建上下文（allinone 即此例）
+3. **上下文对应的 `.dockerignore` 与 Dockerfile 同级**：仓库根上下文用根 `.dockerignore`，模块上下文用模块自己的——两套规则独立维护，改排除项时先确认当前构建走的是哪套
+
+日常构建一律走各 `build.sh`（自动定位仓库根与上下文、处理镜像 tag），不要手敲 `docker build`。
+
 ## 快速开始（全新服务器）
 
 1. 整包上传本目录到服务器（如 `/data/deployment`）
