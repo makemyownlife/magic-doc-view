@@ -29,15 +29,26 @@ COPY deployment/allinone/cargo-config.toml ./.cargo/config.toml
 
 # 预拷贝清单文件以充分利用 Docker 缓存
 COPY gateway/Cargo.toml gateway/Cargo.lock* ./
-COPY gateway/src ./src
 
 # 使用 sparse 协议加速依赖下载
 ENV CARGO_REGISTRIES_CRATES_IO_PROTOCOL=sparse
 
+# 依赖预编译层：先用假入口把全部依赖编译进 target/。这层只在 Cargo.toml/Cargo.lock
+# 变化时失效——日常改 gateway/src 代码不会触发依赖的重新下载与编译（否则每改一行
+# 代码都要重新下载全部 crates + 重编 sea-orm/axum 等，约 5 分钟）。
+# 假入口需同时覆盖 lib 与 bin 两个 target（与真实结构一致）
+RUN mkdir -p src &&\
+    echo "" > src/lib.rs &&\
+    echo "fn main() {}" > src/main.rs &&\
+    cargo build --release
+
+# 真实源码：依赖产物已缓存，这里只重编译 gateway 自身的 lib + bin（秒级）
+COPY gateway/src ./src
 RUN cargo build --release
 
 # ============ 阶段 2：构建 view 前端 ============
-# 产物（index.html + assets/）烤入 /app/gateway/static/，/static 路由与 /preview 模板开箱可用。
+# 产物（首页 index.html + 预览页模板 preview.html + assets/）烤入 /app/gateway/static/，
+# / 首页、/static 路由与 /preview 模板开箱可用。
 # npm 源换 npmmirror（国内直连 npm 官方源常超时）
 FROM docker.m.daocloud.io/node:20-slim AS view-builder
 
@@ -111,10 +122,9 @@ COPY worker/ /app/worker/
 # 目录里的开发用 config.yaml 会被下方 COPY 的现场默认配置覆盖
 COPY gateway/ /app/gateway/
 
-# view 前端构建产物 → /app/gateway/static/（/static 路由 + /preview 页模板）；
-# gateway 的 /preview 读取的模板文件名固定为 preview.html，与 view/build.sh 行为一致
+# view 前端构建产物 → /app/gateway/static/（/static 路由 + / 首页 + /preview 页模板）；
+# 产物自带 index.html（首页）与 preview.html（预览页模板），无需改名
 COPY --from=view-builder /build/dist/ /app/gateway/static/
-RUN mv /app/gateway/static/index.html /app/gateway/static/preview.html
 
 # gateway 二进制
 COPY --from=gateway-builder /build/target/release/gateway /app/bin/gateway
