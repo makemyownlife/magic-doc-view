@@ -6,7 +6,9 @@ redis:
   host: "my-redis"
   port: 6379
   db: 10
-  password: "123456"
+  # 本机共用的 my-redis 实例未设密码；服务器上由 deployment/redis 起，带 REDIS_PASSWORD=123456，
+  # 部署到服务器时需恢复为 password: "123456"
+  # password: "123456"
 
 queue:
   transcode_queue: "docview:transcode:queue"
