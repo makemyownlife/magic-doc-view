@@ -1,0 +1,70 @@
+# allinone 场景下的 gateway 配置。
+# 容器内路径（compose 挂载到 /app/gateway/config.yaml），现场只需改 Redis 连接与签名密钥。
+#
+# 与 worker 配置的耦合点（改动必须同步）：
+#   redis 库号      ←→ worker 的 redis.db（都是 10）
+#   transcode_queue ←→ worker 的 queue.transcode_queue
+#   output_dir      ←→ worker 的 transcode.output_dir（必须是同一个路径）
+
+app:
+  name: doc-view-gateway
+  version: "0.1.0"
+  environment: prod
+
+server:
+  host: "0.0.0.0"
+  port: 8094
+
+# Redis 配置：现场改成实际地址。
+# host 默认 "my-redis" 是 deployment/redis 编排的容器名（同在 docview-shared 网络）；
+# 用企业自有 Redis 时改成 IP/域名。password 留空表示无鉴权。
+redis:
+  host: "my-redis"
+  port: 6379
+  database: 10
+  password: ""
+  max_connections: 10
+  min_connections: 2
+  connection_timeout: 5
+
+# 数据库配置：默认 SQLite 嵌入式（零外部依赖）。
+# 落盘路径在 /app/gateway/data（compose 已挂载持久化）；需要 MySQL 时取消下方注释并改 driver。
+database:
+  driver: sqlite
+  sqlite:
+    path: "/app/gateway/data/docview.db"
+    max_connections: 10
+    connect_timeout: 8
+    acquire_timeout: 3
+    idle_timeout: 60
+  # mysql:
+  #   host: "mysql"
+  #   port: 3306
+  #   username: "root"
+  #   password: "<现场填写>"
+  #   database: "magic_doc_view"
+  #   timezone: "+08:00"
+  #   max_connections: 50
+  #   min_connections: 1
+  #   connect_timeout: 8
+  #   acquire_timeout: 3
+  #   idle_timeout: 8
+
+# 限流配置
+rate_limit:
+  scenes:
+    upload: 1
+    preview: 10
+
+# 文档预览业务配置
+doc:
+  transcode_queue: "docview:transcode:queue"
+  # 共享产物目录：worker 把转码结果写成 {output_dir}/{task_id}.pdf，gateway 从同一路径读取下发
+  output_dir: "/data/preview"
+  allow_exts: [pdf, doc, docx, xls, xlsx, ppt, pptx]
+  preview:
+    sign_secret: "dev-only-secret-change-me"   # 生产部署必须更换
+    url_ttl_secs: 3600
+  task_status:
+    key_prefix: "docview:task:"
+    ttl_secs: 604800

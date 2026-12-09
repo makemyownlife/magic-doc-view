@@ -12,6 +12,7 @@
 | gateway 架构（分层、core 组件、分层职责） | [gateway/README.md](gateway/README.md) |
 | worker 架构（消费循环、转码 TODO） | [worker/README.md](worker/README.md) |
 | 服务器部署（Docker 编排、启停脚本） | [deployment/README.md](deployment/README.md) |
+| 单容器一体化部署（gateway + worker 同镜像同容器） | [deployment/allinone/README.md](deployment/allinone/README.md) |
 | 技术方案 / 参考项目实现分析 | [docs/](docs/)（`00` 开头编号排序） |
 
 ## 快速指针
@@ -20,7 +21,8 @@
 - **队列**：Redis `docview:transcode:queue`（gateway RPUSH）→ worker BLPOP；失败任务落 `docview:transcode:dead`
 - **配置**：`gateway/config.yaml`、`worker/config.yaml`（默认读当前目录，`CONFIG_PATH` 可覆盖；gateway 的 database.driver 支持 `sqlite`/`mysql` 切换）
 - **表结构 DDL**：[gateway/src/repository/schema.rs](gateway/src/repository/schema.rs)
-- **LibreOffice 转码依赖**：[deployment/worker/Dockerfile](deployment/worker/Dockerfile)（已内置镜像，含中文字体与中文 locale）
+- **LibreOffice 转码依赖**：[worker/Dockerfile](worker/Dockerfile)（已内置镜像，含中文字体与中文 locale）
+- **预览页模板**：运行时从 `static/preview.html` 读（相对 gateway 进程 cwd），`{{STREAM_URL}}` 为占位符；`PREVIEW_TEMPLATE_PATH` 可覆盖路径
 
 ## 本地开发速查
 

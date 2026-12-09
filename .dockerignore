@@ -1,0 +1,42 @@
+# 仓库根作为构建上下文时的排除项（deployment/allinone 的 Dockerfile 用仓库根做 context）
+# 注意：gateway/ 与 worker/ 各自的构建上下文仍是各自目录，用它们自己的 .dockerignore。
+
+.git/
+.gitignore
+.DS_Store
+.dev-logs/
+
+# Rust 编译产物
+gateway/target/
+gateway/logs/
+gateway/data/
+# 预览页模板由现场提供（compose 挂载），不进镜像
+gateway/static/
+
+# Python 运行产物
+worker/__pycache__/
+worker/.pytest_cache/
+worker/.dockerignore
+worker/tests/
+worker/tmp/
+worker/logs/
+worker/data/
+worker/.env
+# worker 自带的开发配置，allinone 用 config/worker.yaml 代替
+worker/config.yaml
+
+# 部署目录的本地产物
+deployment/mysql/data/
+deployment/redis/data/
+deployment/worker/logs/
+deployment/worker/tmp/
+deployment/worker/.env
+deployment/allinone/logs/
+deployment/allinone/data/
+deployment/allinone/tmp/
+deployment/allinone/.env
+deployment/allinone/*.tar
+
+# 与镜像无关的目录
+docs/
+references/

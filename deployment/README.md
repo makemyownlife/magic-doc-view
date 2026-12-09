@@ -2,11 +2,22 @@
 
 四个组件（mysql / redis / gateway / worker）的 Docker 编排与启停脚本。每个子目录自包含，可整包拷到服务器，也可单独使用某个组件。结构参考 `douyin-assistant/deployment`。
 
+另有 `allinone/`：把 gateway 与 worker 打进**同一个镜像、同一个容器**，Redis 仍为外部依赖，
+适合只要"一个部署包"的现场。
+
 ## 目录结构
 
 ```
 deployment/
 ├── README.md            # 本文件
+├── allinone/            # 单容器一体化（gateway + worker 同镜像同容器）
+│   ├── Dockerfile       # 多阶段构建（上下文是仓库根）
+│   ├── docker-compose.yml
+│   ├── entrypoint.sh    # 探活 Redis → 起两个进程 → 互为守护
+│   ├── config/gateway.yaml / config/worker.yaml
+│   ├── static/          # 预览页模板目录（现场提供 preview.html）
+│   ├── build.sh
+│   └── start.sh / stop.sh / restart.sh / status.sh / log.sh
 ├── mysql/               # 数据库（gateway 与 worker 共用 magic_doc_view 库）
 │   ├── docker-compose.yml
 │   ├── conf/my.cnf      # utf8mb4 + 北京时间
@@ -35,8 +46,22 @@ deployment/
 | redis | `my-redis` | 6379 | redis:7.2（.env 可改） | 密码 123456 |
 | gateway | `doc-view-gateway` | 8094 | doc-view-gateway:1.0.0-amd64 | — |
 | worker | `doc-view-worker` | 8095（HTTP 直转 + Swagger `/docs`） | doc-view-worker:1.0.0-arm64 | — |
+| allinone | `doc-view-allinone` | 8094 + 8095 | doc-view-allinone:1.0.0-arm64 | — |
 
 > **容器名不可改**：gateway 的 `config/config.yaml` 和 worker 的 `config/config.yaml` 里数据库 / Redis 主机名写死了 `mysql` / `my-redis`，靠 `docview-shared` 网络按容器名解析。
+
+## 两种部署形态
+
+| | 分组件（mysql / redis / gateway / worker） | allinone |
+|---|---|---|
+| 镜像数 | 4（业务侧 2） | 1 |
+| 容器数 | 4（业务侧 2） | 1 |
+| 配置份数 | 4 份 | 2 份（gateway / worker） |
+| 外部依赖 | mysql + redis | redis（数据库默认 SQLite） |
+| 适用 | 需要 MySQL、多实例扩展 | 企业现场一键部署 |
+
+allinone 详见 [allinone/README.md](allinone/README.md)。两者互斥：同一个现场只选一种，
+不要同时起 `doc-view-gateway` / `doc-view-worker` 与 `doc-view-allinone`（端口会冲突）。
 
 ## 快速开始（全新服务器）
 
@@ -47,6 +72,9 @@ deployment/
 4. gateway / worker 不在本包直接 start：由开发机 `deploy.sh` / `build.sh` + `deploy.sh` 推送（见下节），推完后服务器上 `/data/service/<服务名>/` 下同样有一套 start/stop 脚本
 
 日常启停一律进对应子目录：`./start.sh` / `./restart.sh` / `./stop.sh`（查看状态 `./status.sh`，gateway/worker 日志 `./log.sh`）。
+
+> 走 allinone 形态时，第 3 步起 Redis 之后直接 `cd ../allinone && ./build.sh && ./start.sh`，
+> 不需要第 4 步的推送流程。
 
 ## 构建与发布（开发机 → 服务器）
 

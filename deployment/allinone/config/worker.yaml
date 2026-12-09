@@ -1,0 +1,52 @@
+# allinone 场景下的 worker 配置。
+# 容器内路径（compose 挂载到 /app/worker/config.yaml）。
+#
+# 与 gateway 配置的耦合点（改动必须同步）：
+#   redis 库号      ←→ gateway 的 redis.database（都是 10）
+#   transcode_queue ←→ gateway 的 doc.transcode_queue
+#   output_dir      ←→ gateway 的 doc.output_dir（必须是同一个路径）
+
+name: doc-view-worker
+environment: prod
+
+# Redis 配置：现场改成实际地址，必须与 gateway 指向同一个实例与库号
+redis:
+  host: "my-redis"
+  port: 6379
+  db: 10
+  password: ""          # 留空表示无鉴权
+
+queue:
+  transcode_queue: "docview:transcode:queue"
+  dead_queue: "docview:transcode:dead"
+  concurrency: 2
+  poll_timeout: 5
+
+office:
+  executable: "/usr/bin/soffice"
+  pool_size: 2
+  startup_timeout_secs: 15
+  task_timeout_secs: 300
+  shutdown_grace_secs: 5
+  validate_on_start: true
+
+# 转码工作目录（中间产物：下载文件、LibreOffice profile），compose 已挂载持久化
+work_dir: "/app/worker/tmp"
+
+# 转码业务配置
+transcode:
+  # 共享产物目录：与 gateway 的 doc.output_dir 是同一个路径
+  output_dir: "/data/preview"
+  download_max_mb: 50
+  download_timeout_secs: 60
+  status_key_prefix: "docview:task:"
+  status_ttl_secs: 604800
+
+# HTTP 直转接口（上传文档 → 同步转 PDF → 下载，不经队列；Swagger 见 /docs）
+http:
+  host: "0.0.0.0"       # 容器内必须监听 0.0.0.0，端口经 compose 映射到宿主机
+  port: 8095
+  enabled: true
+  upload_max_mb: 50
+
+log_level: "INFO"

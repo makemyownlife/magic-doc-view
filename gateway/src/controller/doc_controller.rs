@@ -25,8 +25,21 @@ use crate::repository::doc_task::DocTaskRepository;
 use crate::service::doc_task_service::{CreateTaskRequest, DocTaskService, TaskStatusData};
 use crate::service::preview_sign_service::{self, VerifyError};
 
-/// 预览页模板（{{STREAM_URL}} 占位符由 handler 注入；pdf.js 走 CDN，生产需自托管）
-const PREVIEW_HTML_TEMPLATE: &str = include_str!("../../static/preview.html");
+/// 把模板中的 `{{STREAM_URL}}` 占位符替换为 PDF 流式地址
+fn render_preview_html(template: &str, stream_url: &str) -> String {
+    template.replace("{{STREAM_URL}}", stream_url)
+}
+
+/// 预览页模板路径：默认取进程 cwd 下的 static/preview.html（与 /static 静态路由同目录），
+/// 可用环境变量 PREVIEW_TEMPLATE_PATH 覆盖。
+///
+/// 模板是运行时资源而非编译期内嵌：现场可自行替换（如把 pdf.js 换成本地自托管版本），
+/// 无需重新编译镜像。模板中必须保留 `{{STREAM_URL}}` 占位符，由 handler 注入流式地址。
+fn preview_template_path() -> std::path::PathBuf {
+    std::env::var_os("PREVIEW_TEMPLATE_PATH")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| std::path::PathBuf::from("static/preview.html"))
+}
 
 /// 统一错误响应：HTTP 状态码 + CommonResult JSON
 fn error_response(status: StatusCode, code: i32, msg: &str) -> Response {
@@ -136,7 +149,25 @@ pub async fn preview_page(
     // 复用同一签名串拼流式地址（pdf.js 分片请求都带相同 expires+sign）
     let stream_url =
         format!("/api/doc/files/{task_id}?expires={expires}&sign={sign_str}");
-    let html = PREVIEW_HTML_TEMPLATE.replace("{{STREAM_URL}}", &stream_url);
+
+    // 模板为运行时资源：现场自行提供 static/preview.html（可挂载覆盖镜像内副本）
+    let template_path = preview_template_path();
+    let template = match tokio::fs::read_to_string(&template_path).await {
+        Ok(t) => t,
+        Err(e) => {
+            log::error!(
+                "读取预览页模板失败 path={} err={}",
+                template_path.display(),
+                e
+            );
+            return error_response(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                ErrorCodeConstants::INTERNAL_SERVER_ERROR.code,
+                "预览页模板缺失或不可读",
+            );
+        }
+    };
+    let html = render_preview_html(&template, &stream_url);
     Html(html).into_response()
 }
 
@@ -296,7 +327,16 @@ mod tests {
     }
 
     #[test]
-    fn test_preview_template_has_placeholder() {
-        assert!(PREVIEW_HTML_TEMPLATE.contains("{{STREAM_URL}}"));
+    fn test_render_preview_html_replaces_placeholder() {
+        let html = render_preview_html("<a href=\"{{STREAM_URL}}\">x</a>", "/api/doc/files/t1?expires=1&sign=2");
+        assert!(html.contains("/api/doc/files/t1?expires=1&sign=2"));
+        assert!(!html.contains("{{STREAM_URL}}"));
+    }
+
+    #[test]
+    fn test_preview_template_path_default() {
+        // 未设置 PREVIEW_TEMPLATE_PATH 时取 cwd 下的 static/preview.html
+        let path = preview_template_path();
+        assert!(!path.as_os_str().is_empty());
     }
 }

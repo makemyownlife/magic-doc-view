@@ -1,0 +1,45 @@
+version: '3.3'
+
+services:
+  doc-view-allinone:
+    # 单容器同时跑 gateway（8094）与 worker（8095），Redis 为外部依赖
+    image: doc-view-allinone:${IMAGE_VERSION:-1.0.0}-${PLATFORM_TAG:-arm64}
+
+    container_name: doc-view-allinone
+    restart: unless-stopped
+    # 等待最长 300s 的在途 LibreOffice 任务自行超时并回写终态
+    stop_grace_period: 330s
+
+    ports:
+      # gateway 对外 API（/health、/api/doc/*、/preview/*）
+      - "8094:8094"
+      # worker HTTP 直转接口 + Swagger（/docs）
+      - "8095:8095"
+
+    environment:
+      - TZ=Asia/Shanghai
+
+    volumes:
+      # 现场配置（镜像内也有默认副本，这里覆盖）
+      - ./config/gateway.yaml:/app/gateway/config.yaml:ro
+      - ./config/worker.yaml:/app/worker/config.yaml:ro
+      # 预览页模板目录：现场自行提供 static/preview.html（模板含 {{STREAM_URL}} 占位符）
+      - ./static:/app/gateway/static:ro
+      # 日志目录（gateway / worker 各一份）
+      - ./logs/gateway:/app/gateway/logs
+      - ./logs/worker:/app/worker/logs
+      # SQLite 数据文件目录
+      - ./data/gateway:/app/gateway/data
+      # 共享产物目录：worker 写 {task_id}.pdf，gateway 从同一路径读
+      - ./data/preview:/data/preview
+      # 转码工作目录（下载的源文件、LibreOffice profile）
+      - ./tmp:/app/worker/tmp
+
+    networks:
+      - docview-shared
+
+# 网络定义：与 deployment/redis、deployment/mysql 共用 docview-shared
+networks:
+  docview-shared:
+    name: docview-shared
+    driver: bridge

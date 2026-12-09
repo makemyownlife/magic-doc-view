@@ -1,0 +1,133 @@
+# allinone：单容器一体化部署
+
+把 **gateway**（Rust，对外 API）与 **worker**（Python + LibreOffice，文档转码）打进同一个镜像、
+跑在同一个容器里。对外只暴露两个端口，Redis 作为外部依赖。
+
+适用场景：企业现场只想要"一个部署包 + 一个 Redis"，不想分别维护 gateway / worker 两套镜像、
+两套配置、两组启停脚本。
+
+## 目录内容
+
+| 文件 | 说明 |
+|---|---|
+| `Dockerfile` | 多阶段构建：阶段 1 编 gateway，阶段 2 是 Python + LibreOffice 运行时 |
+| `docker-compose.yml` | 单服务 `doc-view-allinone` 编排 |
+| `entrypoint.sh` | 容器入口：探活 Redis → 起两个进程 → 互为守护 |
+| `config/gateway.yaml` | gateway 现场配置（挂载到 `/app/gateway/config.yaml`） |
+| `config/worker.yaml` | worker 现场配置（挂载到 `/app/worker/config.yaml`） |
+| `static/` | 预览页模板目录（现场提供 `preview.html`） |
+| `build.sh` | 构建镜像（`-p` 指定平台，`-s` 额外导出 tar） |
+| `start.sh` / `stop.sh` / `restart.sh` / `status.sh` / `log.sh` | 启停与查看 |
+
+## 容器内布局
+
+```
+/app/bin/gateway            gateway 可执行文件
+/app/gateway/               gateway 的 cwd
+├── config.yaml             配置（compose 挂载）
+├── static/                 预览页模板（compose 挂载，现场提供）
+├── logs/                   gateway 日志
+└── data/                   SQLite 数据文件
+/app/worker/                worker 的 cwd
+├── main.py ...             worker 源码
+├── config.yaml             配置（compose 挂载）
+├── logs/                   worker 日志
+└── tmp/                    转码中间产物
+/data/preview/              共享产物目录：worker 写 {task_id}.pdf，gateway 读同一个文件
+```
+
+两个进程各自的 cwd 决定了它们相对路径的解析位置（配置文件、日志目录、静态目录都按 cwd 相对解析），
+所以 gateway 与 worker 装在同一个镜像里也不会互相踩路径。
+
+## 协作方式
+
+gateway 与 worker **不互相发起 HTTP 调用**，只通过两个渠道协作：
+
+1. **Redis**（同一个实例、同一个库号 10）
+   - 队列 `docview:transcode:queue`：gateway RPUSH，worker BLPOP
+   - 死信队列 `docview:transcode:dead`：worker 写
+   - 状态 `docview:task:{task_id}`：worker 写，gateway 读
+2. **共享产物目录** `/data/preview`
+   - worker 转码后写 `{output_dir}/{task_id}.pdf`
+   - gateway 从同一路径读出来，通过 `/api/doc/files/{id}` 流式下发（支持 Range）
+
+> 两份配置里的 `output_dir` 必须指向同一个路径，改一个就要改另一个。
+> Redis 库号同理：gateway 用 `redis.database`，worker 用 `redis.db`，都要是 10。
+
+## 端口
+
+| 端口 | 进程 | 内容 |
+|---|---|---|
+| 8094 | gateway | `/health`、`/api/doc/tasks`、`/preview/{id}`、`/api/doc/files/{id}` |
+| 8095 | worker | HTTP 直转 `/api/v1/convert`、Swagger `/docs` |
+
+## 快速开始
+
+```bash
+cd deployment/allinone
+
+# 1. 准备现场配置（至少改 Redis 地址与 sign_secret）
+vim config/gateway.yaml
+vim config/worker.yaml
+
+# 2. 构建镜像（上下文是仓库根）
+./build.sh                 # 本机架构
+./build.sh -p amd64        # 跨架构
+./build.sh -s              # 同时导出镜像 tar（离线交付）
+
+# 3. 启停
+./start.sh
+./status.sh
+./log.sh
+./stop.sh
+```
+
+## 现场必须改的配置
+
+| 配置项 | 文件 | 说明 |
+|---|---|---|
+| `redis.host` / `redis.port` / `redis.password` | 两份配置都要改 | 指向现场 Redis；两份配置的 host/port/库号/密码必须一致 |
+| `redis.database`（gateway）/ `redis.db`（worker） | 两份配置 | 必须都是 10，否则队列与状态对不上 |
+| `doc.preview.sign_secret` | `config/gateway.yaml` | 默认值是开发用的 `dev-only-secret-change-me`，**必须更换** |
+| `doc.output_dir` / `transcode.output_dir` | 两份配置 | 必须是同一个路径，否则 gateway 读不到 worker 的产物 |
+
+Redis 密码留空表示无鉴权；Redis 有密码时填上（gateway 与 worker 都要填）。
+
+## 预览页模板
+
+`/preview/{task_id}` 读取 `static/preview.html` 作为模板，运行时把 `{{STREAM_URL}}` 替换成
+PDF 流式地址。模板**由现场提供**，仓库不内置默认模板——把文件放进 `deployment/allinone/static/`
+即可（compose 以只读方式挂载到 `/app/gateway/static`）。
+
+模板必须保留 `{{STREAM_URL}}` 占位符。内网环境请把 pdf.js 一并自托管（把 CDN 地址换成同源路径），
+否则外网不可达时预览页会白屏。
+
+换路径：启动时设环境变量 `PREVIEW_TEMPLATE_PATH=/绝对路径/preview.html`。
+
+## 离线交付
+
+```bash
+# 构建机
+./build.sh -p amd64 -s        # 产出 doc-view-allinone:1.0.0-amd64.tar
+
+# 现场服务器
+docker load -i doc-view-allinone:1.0.0-amd64.tar
+# 然后把 config/ static/ 与本目录的脚本一起拷过去，执行 ./start.sh
+```
+
+`docker-compose.yml` 里镜像 tag 是 `doc-view-allinone:${IMAGE_VERSION:-1.0.0}-${PLATFORM_TAG:-arm64}`，
+与 `build.sh` 的命名规则一致；现场是 amd64 机器时在 `.env` 里设 `PLATFORM_TAG=amd64`。
+
+## 运维要点
+
+- **进程守护**：`entrypoint.sh` 起 worker 与 gateway 两个子进程，任一异常退出就杀掉另一个、
+  容器整体退出（exit 1），由 compose 的 `restart: unless-stopped` 拉起，避免半死不活的状态。
+- **Redis 探活**：容器启动前会按 worker 配置 ping Redis，连不上就重试
+  （`REDIS_WAIT_SECONDS` 默认 180 秒）后退出。这样"Redis 没起来"表现为容器启动失败，
+  而不是 worker 静默降级成"只跑 HTTP 直转、不消费队列"。
+- **优雅退出**：容器 `stop_grace_period` 为 330 秒，覆盖 worker 最长 300 秒的在途
+  LibreOffice 任务；`./stop.sh` 会等它自己收尾。
+- **持久化**：`data/`（SQLite + 转码产物）、`logs/`、`tmp/` 都在宿主机挂载目录，
+  `./stop.sh` 不会删除。转码产物不清理会持续占空间，按需定期清理 `data/preview/`。
+- **MySQL**：默认用 SQLite（零外部依赖）。需要 MySQL 时改 `config/gateway.yaml` 的
+  `database.driver` 为 `mysql` 并补齐 `database.mysql` 段。
