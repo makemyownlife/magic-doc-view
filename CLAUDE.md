@@ -24,8 +24,10 @@
 - **表结构 DDL**：[gateway/src/repository/schema.rs](gateway/src/repository/schema.rs)
 - **LibreOffice 转码依赖**：[worker/Dockerfile](worker/Dockerfile)（已内置镜像，含中文字体与中文 locale）
 - **前端**：源码在 [view/](view/)（Vue 3 + Vite MPA 双入口，pdf.js 本地打包）；`./view/build.sh` 构建并拷入 `gateway/static/`。两个页面：
-  - **首页** `index.html`（gateway `/` 路由，`HOME_TEMPLATE_PATH` 可覆盖）：`?url=<文件地址>` 一站式预览——前端建任务 → 轮询 → 跳转签发的 `/preview` 地址；无 `?url=` 时展示输入框
-  - **预览页** `preview.html`（gateway `/preview/{task_id}` 验签后**原样返回**，无服务端注入）：页面自行从 URL 解析 `task_id`/`expires`/`sign` 拼流式地址（见 [view/src/preview.ts](view/src/preview.ts)）；dev 下 vite 直接服务本页（`/preview.html?task_id=..`）可热更新；`PREVIEW_TEMPLATE_PATH` 可覆盖路径
+  - **首页** `index.html`（gateway `/` 路由，`HOME_TEMPLATE_PATH` 可覆盖）：产品门面（hero + 能力地图 + Demo + 接入表）；`?url=<文件地址>` 收敛跳转到预览页一站式模式；Demo 按钮 `window.open` 新窗口打开预览页
+  - **预览页** `preview.html`，三种打开方式（[view/src/preview.ts](view/src/preview.ts) 解析，共享 AJAX 客户端 [view/src/utils/preview-api.ts](view/src/utils/preview-api.ts)）：
+    - **一站式** `preview.html?url=<文件地址>`（生产 `/static/preview.html?url=..`）：页面内 AJAX 建任务→轮询，loading 转圈后原地渲染 PDF，**地址栏不变**——业务系统嵌入的最简方式
+    - **验签** `/preview/{task_id}?expires=&sign=`：gateway 验签后**原样返回**（无服务端注入），页面从路径解析参数拼流式地址；dev 下 vite 直接服务本页（`/preview.html?task_id=..`）可热更新；`PREVIEW_TEMPLATE_PATH` 可覆盖路径
   - 分离调试：`cd view && npm run dev`（vite:5173），整条链路留在 5173 同源——`/api`、`/preview`、`/static` 由 vite proxy 转发到 allinone 的 gateway `127.0.0.1:8094`（预览页跳转不离开 5173）；`VITE_API_BASE` 默认留空，设为 gateway 地址可切换为页面直连模式；生产（allinone）下 8094 同源托管；allinone 镜像由 view-builder 阶段烤入产物（gateway 单独镜像不含前端）
 
 ## 本地开发速查

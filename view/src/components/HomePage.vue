@@ -1,123 +1,35 @@
 <script setup lang="ts">
-// 首页：?url= 驱动的一站式预览入口（类 kkFileView 的 onlinePreview 用法）
-// ?url=<文件地址> → POST /api/doc/tasks 创建任务 → 轮询状态 → 跳转签发的 /preview 地址
-// 无 ?url= 时展示输入框，便于手动调试
+// 首页：产品门面 + Demo 入口（多屏营销页）。
+// 一站式预览入口是预览页的 ?url= 模式（preview.html?url=…）：页面内 AJAX 建任务/轮询，
+// loading 转圈后原地渲染 PDF，地址栏全程不变 —— 见 PreviewPage.vue 与 utils/preview-api.ts。
+// 本页 ?url= 仅做收敛跳转：重定向到预览页的同参数地址，不再自建任务。
 import { onMounted, ref } from 'vue'
-import { buildSignatureHeaders } from '../utils/simple-sign'
-
-interface CommonResult<T> { code: number; msg: string; data?: T }
-interface TaskData {
-  task_id: string
-  status: string
-  preview_url?: string
-}
-
-// gateway 地址前缀：默认留空（同源相对路径）——
-// dev 下由 vite proxy 转发到 gateway，整条链路留在 5173；生产下本页由 gateway 托管天然同源。
-// 仅当想让页面跨域直连 gateway 时才设置（.env.development 里 VITE_API_BASE=http://...:8094）
-const API_BASE = import.meta.env.VITE_API_BASE || ''
-
-// 调用方签名认证（与 gateway auth 配置对应；见 utils/simple-sign.ts）
-const CLIENT_ID = import.meta.env.VITE_CLIENT_ID || ''
-const CLIENT_SECRET = import.meta.env.VITE_CLIENT_SECRET || ''
+import { API_BASE } from '../utils/preview-api'
 
 // 项目仓库（导航与页脚的"接入说明"外链）
 const REPO_URL = 'https://github.com/makemyownlife/magic-doc-view'
 
+// 演示区默认预填的示例文件（可直接提交）
 const inputUrl = ref('https://javayong.cn/pics/1.pptx')
-const statusText = ref('')
-const errorMsg = ref('')
-const busy = ref(false)
 
 onMounted(() => {
+  // ?url= 收敛到预览页一站式模式（preview.html?url=…），本页只做跳转
   const url = new URLSearchParams(window.location.search).get('url')
-  if (url) {
-    startPreview(url, true)
-  }
+  if (url) location.replace(onestopPreviewHref(url))
 })
 
-// 跳 gateway 的插画错误页（/static/error.html 从 ?code=&msg= 读文案）。
-// dev 下 /static 由 vite 代理到 gateway，两套环境同样可用
-function gotoErrorPage(code: number | string, msg: string) {
-  location.replace(`/static/error.html?code=${code}&msg=${encodeURIComponent(msg)}`)
+// 一站式预览页地址：dev 下 vite 直接服务 /preview.html；生产下前端产物由 gateway /static 托管
+function onestopPreviewHref(fileUrl: string): string {
+  const base = import.meta.env.DEV && !API_BASE ? '/preview.html' : '/static/preview.html'
+  return `${base}?url=${encodeURIComponent(fileUrl)}`
 }
 
-// auto=true：来自地址栏 ?url= 的一站式流程，失败跳错误页（外部嵌入场景无输入框可回）；
-// auto=false：手动输入框模式，行内报错便于修改重试
-async function startPreview(rawUrl: string, auto: boolean) {
-  const fileUrl = rawUrl.trim()
-  if (!fileUrl) {
-    errorMsg.value = '请提供文件地址（地址栏 ?url= 或下方输入框）'
-    return
-  }
-  busy.value = true
-  errorMsg.value = ''
-  try {
-    statusText.value = '创建转码任务…'
-    const fileName = fileUrl.split('/').pop()?.split('?')[0] || 'document'
-    const res = await fetch(`${API_BASE}/api/doc/tasks`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        ...buildSignatureHeaders(CLIENT_ID, CLIENT_SECRET),
-      },
-      body: JSON.stringify({ file_url: fileUrl, file_name: fileName }),
-    }).then(r => r.json() as Promise<CommonResult<{ task_id: string; status: string }>>)
-    if (res.code !== 0 || !res.data) {
-      throw new Error(res.msg || `创建任务失败（code=${res.code}）`)
-    }
-
-    const previewUrl = await pollTask(res.data.task_id)
-    statusText.value = '转码完成，跳转预览页…'
-    location.replace(previewTarget(previewUrl))
-  } catch (e) {
-    const msg = e instanceof Error && e.message ? e.message : String(e)
-    if (auto) {
-      gotoErrorPage(400, msg)
-      return
-    }
-    errorMsg.value = msg
-    statusText.value = ''
-    busy.value = false
-  }
-}
-
-// 预览页跳转目标：
-// - dev（vite 同源代理）：落到 vite 服务的 /preview.html，task_id 与签名参数透传，页面可热更新调试
-// - prod / 直连模式：用 gateway 签发的 /preview/{task_id}?expires=&sign= 原地址
-//   （gateway 验签后原样返回同一 Vue 预览页，页面从路径解析 task_id）
-function previewTarget(previewUrl: string): string {
-  if (import.meta.env.DEV && !API_BASE) {
-    const u = new URL(previewUrl, window.location.origin)
-    const taskId = u.pathname.match(/\/preview\/([^/]+)/)?.[1] ?? ''
-    const p = u.searchParams
-    return `/preview.html?task_id=${encodeURIComponent(taskId)}` +
-      `&expires=${encodeURIComponent(p.get('expires') ?? '')}` +
-      `&sign=${encodeURIComponent(p.get('sign') ?? '')}`
-  }
-  return API_BASE + previewUrl
-}
-
-async function pollTask(taskId: string): Promise<string> {
-  const deadline = Date.now() + 5 * 60 * 1000
-  while (Date.now() < deadline) {
-    await new Promise(r => setTimeout(r, 2000))
-    const res = await fetch(`${API_BASE}/api/doc/tasks/${taskId}`, {
-      headers: buildSignatureHeaders(CLIENT_ID, CLIENT_SECRET),
-    }).then(r => r.json() as Promise<CommonResult<TaskData>>)
-    if (res.code !== 0 || !res.data) {
-      throw new Error(res.msg || `查询任务失败（code=${res.code}）`)
-    }
-    const { status, preview_url: previewUrl } = res.data
-    if (status === 'success') {
-      if (!previewUrl) throw new Error('任务成功但未返回预览地址')
-      return previewUrl
-    }
-    // 任务失败由 code != 0 承载（gateway 对 failed 任务返回错误信封，msg=失败原因），
-    // code=0 时只剩 pending / transcoding 两种在途状态
-    statusText.value = status === 'pending' ? '排队中…' : '转码中…'
-  }
-  throw new Error('轮询超时（5 分钟），请稍后重试')
+// Demo 区入口：新窗口打开预览页一站式流程（本页停在原地，可继续换地址试跑）。
+// 用户手势触发 window.open，不受浏览器弹窗拦截影响
+function openPreviewDemo() {
+  const fileUrl = inputUrl.value.trim()
+  if (!fileUrl) return
+  window.open(onestopPreviewHref(fileUrl), '_blank')
 }
 </script>
 
@@ -194,22 +106,20 @@ async function pollTask(taskId: string): Promise<string> {
     <!-- ========== Demo Lab ========== -->
     <section id="demo" class="section section-alt">
       <h2>在线演示</h2>
-      <p class="section-sub">贴入文件地址直接试跑完整链路：建任务 → 转码 → 跳转签发的预览页。</p>
+      <p class="section-sub">贴入文件地址直接试跑完整链路：转码全程在新窗口完成，loading 后原地显示预览。</p>
 
-      <form class="input-row" @submit.prevent="startPreview(inputUrl, false)">
+      <form class="input-row" @submit.prevent="openPreviewDemo">
         <input
           v-model="inputUrl"
           type="text"
           placeholder="https://javayong.cn/pics/1.pptx"
-          :disabled="busy"
         />
-        <button type="submit" :disabled="busy || !inputUrl.trim()">预览</button>
+        <button type="submit" :disabled="!inputUrl.trim()">预览</button>
       </form>
-      <p v-if="statusText" class="status">{{ statusText }}</p>
-      <p v-if="errorMsg" class="error">{{ errorMsg }}</p>
       <p class="demo-hint">
-        也可以通过地址栏 <code>?url=&lt;文件地址&gt;</code> 直接传入（外部系统嵌入用此方式）；
-        文件地址需能被部署服务器访问，且扩展名在上表范围内。
+        点击"预览"会打开 <code>preview.html?url=&lt;文件地址&gt;</code>（新窗口）：
+        自动建任务并轮询（loading 图标），完成后原地渲染 PDF，地址栏全程不变。
+        业务系统嵌入同款 URL 即可获得一致的预览体验；文件地址需能被部署服务器访问。
       </p>
     </section>
 
@@ -217,7 +127,8 @@ async function pollTask(taskId: string): Promise<string> {
     <section id="api" class="section">
       <h2>接入方式</h2>
       <p class="section-sub">
-        业务系统两步接入：建任务拿 task_id，轮询到 success 后打开签发的预览地址。
+        最简接入：直接嵌入一站式预览页 <code>preview.html?url=&lt;文件地址&gt;</code>；
+        或按下方 API 分步接入（建任务拿 task_id，轮询到 success 后打开签发的预览地址）。
         建任务 / 查任务需携带调用方签名头（clientId + timestamp + signature）。
       </p>
       <table class="api-table">
@@ -336,8 +247,6 @@ body { margin: 0; background: #f5f6f8; font-family: system-ui, -apple-system, sa
   border: none; border-radius: 8px; cursor: pointer;
 }
 .input-row button:disabled { background: #a9c6ff; cursor: not-allowed; }
-.status { margin: 16px auto 0; max-width: 680px; color: #3370ff; font-size: 14px; text-align: center; }
-.error { margin: 16px auto 0; max-width: 680px; color: #f53f3f; font-size: 14px; text-align: center; white-space: pre-wrap; }
 .demo-hint { margin: 18px auto 0; max-width: 680px; text-align: center; color: #94a3b8; font-size: 13px; line-height: 1.7; }
 .demo-hint code { padding: 1px 6px; background: #eef1f5; border-radius: 4px; font-size: 12px; }
 

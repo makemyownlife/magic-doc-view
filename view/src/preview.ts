@@ -1,28 +1,42 @@
 /// <reference types="vite/client" />
 
 /**
- * 解析预览上下文（task_id + 签名参数），并拼出 PDF 流式地址。
- * 页面有两种打开方式，解析逻辑兼容两者：
- * - 生产：gateway /preview/{task_id}?expires=&sign= 验签后原样返回本页，
- *         task_id 从路径解析，签名参数在 query
- * - dev（vite 直接服务 /preview.html）：task_id、expires、sign 全在 query
- * - 兜底：?stream= 直接给流式地址（手动调试用，优先级最高）
+ * 解析预览上下文，页面有三种打开方式（优先级从高到低）：
+ * - stream：?stream=<流式地址> 直接给 PDF 地址（手动调试兜底）
+ * - onestop：?url=<文件地址> 一站式 —— 页面自建任务并轮询（AJAX），loading 后
+ *            原地渲染 PDF，地址栏全程不变（业务系统嵌入 / 首页演示都走这条）
+ * - signed：?task_id=&expires=&sign=（dev 调试）或生产 gateway /preview/{task_id}
+ *           验签后原样返回本页，task_id 从路径解析，签名参数在 query
  */
+export type PreviewMode = 'stream' | 'onestop' | 'signed'
+
 export interface PreviewContext {
+  mode: PreviewMode
   taskId: string
   expires: string
   sign: string
+  /** mode=signed / stream 时可直接使用的流式地址；onestop 为空（任务建好后拼出） */
   streamUrl: string
+  /** mode=onestop 时的源文件地址，其余模式为空 */
+  fileUrl: string
 }
 
 export function resolvePreviewContext(): PreviewContext {
+  const q = new URLSearchParams(window.location.search)
+
   // 手动调试兜底：显式给了 ?stream= 就直接用
-  const explicit = new URLSearchParams(window.location.search).get('stream')
+  const explicit = q.get('stream')
   if (explicit) {
-    return { taskId: '', expires: '', sign: '', streamUrl: explicit }
+    return { mode: 'stream', taskId: '', expires: '', sign: '', streamUrl: explicit, fileUrl: '' }
   }
 
-  const q = new URLSearchParams(window.location.search)
+  // 一站式模式：?url=<文件地址>
+  const fileUrl = q.get('url')
+  if (fileUrl) {
+    return { mode: 'onestop', taskId: '', expires: '', sign: '', streamUrl: '', fileUrl }
+  }
+
+  // 签名模式
   let taskId = q.get('task_id') ?? ''
   if (!taskId) {
     // 生产形态：/preview/{task_id}
@@ -38,5 +52,5 @@ export function resolvePreviewContext(): PreviewContext {
     taskId && expires && sign
       ? `/api/doc/files/${taskId}?expires=${expires}&sign=${sign}`
       : ''
-  return { taskId, expires, sign, streamUrl }
+  return { mode: 'signed', taskId, expires, sign, streamUrl, fileUrl: '' }
 }
