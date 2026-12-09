@@ -13,9 +13,10 @@
 | `Dockerfile` | 多阶段构建：阶段 1 编 gateway，阶段 2 是 Python + LibreOffice 运行时 |
 | `docker-compose.yml` | 单服务 `doc-view-allinone` 编排 |
 | `entrypoint.sh` | 容器入口：探活 Redis → 起两个进程 → 互为守护 |
-| `config/gateway.yaml` | gateway 现场配置（挂载到 `/app/gateway/config.yaml`） |
-| `config/worker.yaml` | worker 现场配置（挂载到 `/app/worker/config.yaml`） |
-| `static/` | 预览页模板目录（现场提供 `preview.html`） |
+| `healthcheck.py` | 容器 healthcheck 探活脚本（gateway + worker 双探活） |
+| `config/gateway.yaml` | gateway 现场配置（compose 挂载 `/config` 目录，`GATEWAY_CONFIG_PATH` 指向） |
+| `config/worker.yaml` | worker 现场配置（compose 挂载 `/config` 目录，`WORKER_CONFIG_PATH` 指向） |
+| `static/` | 预览页模板覆盖目录（镜像已内置默认模板，需要替换时才用） |
 | `build.sh` | 构建镜像（`-p` 指定平台，`-s` 额外导出 tar） |
 | `start.sh` / `stop.sh` / `restart.sh` / `status.sh` / `log.sh` | 启停与查看 |
 
@@ -24,13 +25,13 @@
 ```
 /app/bin/gateway            gateway 可执行文件
 /app/gateway/               gateway 的 cwd
-├── config.yaml             配置（compose 挂载）
-├── static/                 预览页模板（compose 挂载，现场提供）
+├── config.yaml             配置（镜像内默认副本；现场配置经 /config 挂载定向）
+├── static/                 预览页模板（镜像内置默认副本，可覆盖）
 ├── logs/                   gateway 日志
 └── data/                   SQLite 数据文件
 /app/worker/                worker 的 cwd
 ├── main.py ...             worker 源码
-├── config.yaml             配置（compose 挂载）
+├── config.yaml             配置（/config 目录挂载）
 ├── logs/                   worker 日志
 └── tmp/                    转码中间产物
 /data/preview/              共享产物目录：worker 写 {task_id}.pdf，gateway 读同一个文件
@@ -72,7 +73,7 @@ vim config/worker.yaml
 
 # 2. 构建镜像（上下文是仓库根）
 ./build.sh                 # 本机架构
-./build.sh -p amd64        # 跨架构
+./build.sh -p amd64        # 跨架构（Rust 编译跑在 QEMU 模拟下，可能 30 分钟以上，见下文提示）
 ./build.sh -s              # 同时导出镜像 tar（离线交付）
 
 # 3. 启停
@@ -95,14 +96,15 @@ Redis 密码留空表示无鉴权；Redis 有密码时填上（gateway 与 worke
 
 ## 预览页模板
 
-`/preview/{task_id}` 读取 `static/preview.html` 作为模板，运行时把 `{{STREAM_URL}}` 替换成
-PDF 流式地址。模板**由现场提供**，仓库不内置默认模板——把文件放进 `deployment/allinone/static/`
-即可（compose 以只读方式挂载到 `/app/gateway/static`）。
+`/preview/{task_id}` 读取 `static/preview.html`（相对 gateway 进程 cwd）作为模板，运行时把
+`{{STREAM_URL}}` 替换成 PDF 流式地址。镜像已内置一份默认模板（源码 `gateway/static/preview.html`），
+**开箱即用**；需要替换（如把 pdf.js 换成自托管版本）时，把 `preview.html` 放进
+`deployment/allinone/static/` 并取消 `docker-compose.yml` 中 static 挂载行的注释。
 
 模板必须保留 `{{STREAM_URL}}` 占位符。内网环境请把 pdf.js 一并自托管（把 CDN 地址换成同源路径），
 否则外网不可达时预览页会白屏。
 
-换路径：启动时设环境变量 `PREVIEW_TEMPLATE_PATH=/绝对路径/preview.html`。
+换路径（不想动 static 目录时）：启动容器时设环境变量 `PREVIEW_TEMPLATE_PATH=/绝对路径/preview.html`。
 
 ## 离线交付
 
@@ -115,6 +117,9 @@ docker load -i doc-view-allinone:1.0.0-amd64.tar
 # 然后把 config/ static/ 与本目录的脚本一起拷过去，执行 ./start.sh
 ```
 
+> 跨架构构建（`-p amd64` / `-p arm64`）时，阶段 1 的 Rust 全量编译跑在 QEMU 模拟下，
+> 耗时可能 30 分钟以上。建议在目标架构的机器或 CI 上构建，构建机只做本机架构。
+
 `docker-compose.yml` 里镜像 tag 是 `doc-view-allinone:${IMAGE_VERSION:-1.0.0}-${PLATFORM_TAG:-arm64}`，
 与 `build.sh` 的命名规则一致；现场是 amd64 机器时在 `.env` 里设 `PLATFORM_TAG=amd64`。
 
@@ -122,6 +127,8 @@ docker load -i doc-view-allinone:1.0.0-amd64.tar
 
 - **进程守护**：`entrypoint.sh` 起 worker 与 gateway 两个子进程，任一异常退出就杀掉另一个、
   容器整体退出（exit 1），由 compose 的 `restart: unless-stopped` 拉起，避免半死不活的状态。
+- **健康检查**：compose healthcheck 用 `healthcheck.py` 同时探活 gateway（8094 `/health`）与
+  worker（8095 `/api/v1/health`），`docker ps` 的 STATUS 列可直接看出两个进程是否都活着。
 - **Redis 探活**：容器启动前会按 worker 配置 ping Redis，连不上就重试
   （`REDIS_WAIT_SECONDS` 默认 180 秒）后退出。这样"Redis 没起来"表现为容器启动失败，
   而不是 worker 静默降级成"只跑 HTTP 直转、不消费队列"。

@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>文档预览</title>
+  <!-- pdf.js 走 CDN（骨架期方案，内网部署不可用；生产需 vendor 到 gateway/static 自托管） -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <style>
+    body { margin: 0; background: #525659; font-family: system-ui, sans-serif; }
+    #toolbar {
+      position: sticky; top: 0; z-index: 10; padding: 8px 16px;
+      background: #323639; color: #f1f1f1; font-size: 14px;
+    }
+    #pages { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 16px; }
+    #pages canvas { background: #fff; box-shadow: 0 2px 8px rgba(0,0,0,.4); max-width: 100%; }
+    #error { color: #ff9a9a; padding: 24px; text-align: center; white-space: pre-wrap; }
+  </style>
+</head>
+<body>
+  <div id="toolbar">文档预览 <span id="page-info"></span></div>
+  <div id="pages"></div>
+  <div id="error" hidden></div>
+  <script>
+    pdfjsLib.GlobalWorkerOptions.workerSrc =
+      'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+    const STREAM_URL = '{{STREAM_URL}}';
+    const container = document.getElementById('pages');
+    const showError = (msg) => {
+      const el = document.getElementById('error');
+      el.hidden = false;
+      el.textContent = '预览失败：' + msg;
+    };
+
+    (async () => {
+      try {
+        const doc = await pdfjsLib.getDocument(STREAM_URL).promise;
+        document.getElementById('page-info').textContent = `（共 ${doc.numPages} 页）`;
+        for (let i = 1; i <= doc.numPages; i++) {
+          const page = await doc.getPage(i);
+          // 按容器宽度缩放，逐页渲染
+          const scale = Math.min(1.5, (container.clientWidth - 32) / page.getViewport({ scale: 1 }).width);
+          const viewport = page.getViewport({ scale });
+          const canvas = document.createElement('canvas');
+          canvas.width = viewport.width;
+          canvas.height = viewport.height;
+          container.appendChild(canvas);
+          await page.render({ canvasContext: canvas.getContext('2d'), viewport }).promise;
+        }
+      } catch (e) {
+        showError(e && e.message ? e.message : String(e));
+      }
+    })();
+  </script>
+</body>
+</html>

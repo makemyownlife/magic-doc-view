@@ -8,7 +8,9 @@
 # 或用同目录的 build.sh（会自动定位仓库根并处理镜像 tag）。
 
 # ============ 阶段 1：编译 gateway ============
-FROM docker.m.daocloud.io/rust:1.92-slim AS gateway-builder
+# 1.93 与本地开发工具链对齐（Cargo.toml 注明 sea-orm 2.0.0-rc.35 在 1.93.x 上验证通过，
+# 2.0.x 正式版要求 ≥1.94，升级 sea-orm 时需同步上调此镜像版本）
+FROM docker.m.daocloud.io/rust:1.93-slim AS gateway-builder
 
 WORKDIR /build
 
@@ -89,13 +91,20 @@ COPY worker/ /app/worker/
 # gateway 二进制
 COPY --from=gateway-builder /build/target/release/gateway /app/bin/gateway
 
-# 默认配置（镜像内副本，compose 会把现场配置挂载到同路径覆盖）
+# 默认配置（镜像内副本，compose 会把现场配置目录挂载到 /config 覆盖）
 COPY deployment/allinone/config/gateway.yaml /app/gateway/config.yaml
 COPY deployment/allinone/config/worker.yaml /app/worker/config.yaml
+
+# 预览页模板默认副本（源码 gateway/static/preview.html；现场可用挂载或
+# PREVIEW_TEMPLATE_PATH 覆盖，见 docker-compose.yml 与 README）
+COPY gateway/static/preview.html /app/gateway/static/preview.html
 
 # 容器入口：探活 Redis → 起两个进程 → 互为守护
 COPY deployment/allinone/entrypoint.sh /app/entrypoint.sh
 RUN chmod +x /app/entrypoint.sh
+
+# healthcheck 探活脚本（compose healthcheck 调用，探 8094 /health 与 8095 /api/v1/health）
+COPY deployment/allinone/healthcheck.py /app/healthcheck.py
 
 # 目录约定（与 compose 的挂载点一一对应）：
 #   /app/gateway  —— gateway 的 cwd：config.yaml / static（预览页模板）/ logs / data（SQLite）

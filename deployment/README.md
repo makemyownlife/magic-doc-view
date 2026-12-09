@@ -15,7 +15,7 @@ deployment/
 │   ├── docker-compose.yml
 │   ├── entrypoint.sh    # 探活 Redis → 起两个进程 → 互为守护
 │   ├── config/gateway.yaml / config/worker.yaml
-│   ├── static/          # 预览页模板目录（现场提供 preview.html）
+│   ├── static/          # 预览页模板覆盖目录（镜像已内置默认模板）
 │   ├── build.sh
 │   └── start.sh / stop.sh / restart.sh / status.sh / log.sh
 ├── mysql/               # 数据库（gateway 与 worker 共用 magic_doc_view 库）

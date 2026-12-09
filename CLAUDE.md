@@ -22,7 +22,7 @@
 - **配置**：`gateway/config.yaml`、`worker/config.yaml`（默认读当前目录，`CONFIG_PATH` 可覆盖；gateway 的 database.driver 支持 `sqlite`/`mysql` 切换）
 - **表结构 DDL**：[gateway/src/repository/schema.rs](gateway/src/repository/schema.rs)
 - **LibreOffice 转码依赖**：[worker/Dockerfile](worker/Dockerfile)（已内置镜像，含中文字体与中文 locale）
-- **预览页模板**：运行时从 `static/preview.html` 读（相对 gateway 进程 cwd），`{{STREAM_URL}}` 为占位符；`PREVIEW_TEMPLATE_PATH` 可覆盖路径
+- **预览页模板**：运行时从 `static/preview.html` 读（相对 gateway 进程 cwd），`{{STREAM_URL}}` 为占位符；`PREVIEW_TEMPLATE_PATH` 可覆盖路径；仓库内置默认模板 [gateway/static/preview.html](gateway/static/preview.html)，allinone 镜像会打进同路径做兜底
 
 ## 本地开发速查
 

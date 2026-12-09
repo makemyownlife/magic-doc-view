@@ -1,5 +1,3 @@
-version: '3.3'
-
 services:
   doc-view-allinone:
     # 单容器同时跑 gateway（8094）与 worker（8095），Redis 为外部依赖
@@ -18,13 +16,26 @@ services:
 
     environment:
       - TZ=Asia/Shanghai
+      # 配置走 /config 目录挂载（单文件挂载在 vim 保存替换 inode 后容器会读到旧内容），
+      # entrypoint 已支持这两个变量定向到各自的配置文件
+      - GATEWAY_CONFIG_PATH=/config/gateway.yaml
+      - WORKER_CONFIG_PATH=/config/worker.yaml
+
+    healthcheck:
+      # 两个进程都探活（镜像无 curl，用 python urllib），脚本见同目录 healthcheck.py
+      test: ["CMD", "python", "/app/healthcheck.py"]
+      interval: 15s
+      timeout: 6s
+      retries: 3
+      start_period: 20s
 
     volumes:
-      # 现场配置（镜像内也有默认副本，这里覆盖）
-      - ./config/gateway.yaml:/app/gateway/config.yaml:ro
-      - ./config/worker.yaml:/app/worker/config.yaml:ro
-      # 预览页模板目录：现场自行提供 static/preview.html（模板含 {{STREAM_URL}} 占位符）
-      - ./static:/app/gateway/static:ro
+      # 现场配置目录（镜像内也有默认副本兜底）
+      - ./config:/config:ro
+      # 预览页模板：镜像已内置默认副本（/app/gateway/static/preview.html），开箱即用。
+      # 现场需要替换模板或自托管 pdf.js 时，把文件放进 ./static 并取消下行注释；
+      # 整目录挂载会遮蔽内置默认模板，所以默认注释掉
+      # - ./static:/app/gateway/static:ro
       # 日志目录（gateway / worker 各一份）
       - ./logs/gateway:/app/gateway/logs
       - ./logs/worker:/app/worker/logs
@@ -35,10 +46,6 @@ services:
       # 转码工作目录（下载的源文件、LibreOffice profile）
       - ./tmp:/app/worker/tmp
 
-    networks:
-      - docview-shared
-
-# 网络定义：与 deployment/redis、deployment/mysql 共用 docview-shared
 networks:
   docview-shared:
     name: docview-shared
