@@ -96,11 +96,6 @@ function openPreviewDemo() {
         <div class="flow-arrow">→</div>
         <div class="flow-step"><i>5</i>pdf.js 流式渲染</div>
       </div>
-
-      <p class="section-note">
-        暂不支持 CAD / 3D 模型、图片族、压缩包、音视频等格式；
-        交互能力包括签名访问控制、SSRF 防护、PDF 流式 Range 加载与预览地址时效控制。
-      </p>
     </section>
 
     <!-- ========== Demo Lab ========== -->
