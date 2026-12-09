@@ -132,6 +132,9 @@ docker load -i doc-view-allinone:1.0.0-amd64.tar
 - **Redis 探活**：容器启动前会按 worker 配置 ping Redis，连不上就重试
   （`REDIS_WAIT_SECONDS` 默认 180 秒）后退出。这样"Redis 没起来"表现为容器启动失败，
   而不是 worker 静默降级成"只跑 HTTP 直转、不消费队列"。
+  Redis 配置默认指向 `my-redis`（deployment/redis 编排的容器名，同在 `docview-shared` 网络）；
+  用**独立启动**（`docker run`）的 Redis 时，名字解析不通，需手动接入共享网络：
+  `docker network connect docview-shared <redis容器名>`（或改两份配置的 `redis.host` 指向 IP）。
 - **优雅退出**：容器 `stop_grace_period` 为 330 秒，覆盖 worker 最长 300 秒的在途
   LibreOffice 任务；`./stop.sh` 会等它自己收尾。
 - **持久化**：`data/`（SQLite + 转码产物）、`logs/`、`tmp/` 都在宿主机挂载目录，

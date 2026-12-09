@@ -13,7 +13,10 @@ WORKDIR /app
 # - locales + zh_CN.UTF-8：转换时日期/数字格式按中文习惯本地化
 # - tzdata + Asia/Shanghai：日志与状态时间戳对齐北京时间（compose 里 TZ 同值）
 # apt 源换清华镜像加速国内构建（与下方 pip 的清华源一致）
-RUN sed -i 's@deb.debian.org@mirrors.tuna.tsinghua.edu.cn@g' /etc/apt/sources.list.d/debian.sources &&\
+# Acquire::Retries：LibreOffice 上百个包并发下载时容易被镜像站限流断连，
+# 自动重试 5 次；仍失败可临时把源换成 mirrors.aliyun.com（替换规则同款）
+RUN echo 'Acquire::Retries "5";' > /etc/apt/apt.conf.d/80-retries &&\
+    sed -i 's@deb.debian.org@mirrors.tuna.tsinghua.edu.cn@g' /etc/apt/sources.list.d/debian.sources &&\
     apt-get update &&\
     export DEBIAN_FRONTEND=noninteractive &&\
     apt-get install -y --no-install-recommends \

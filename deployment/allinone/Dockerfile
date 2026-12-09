@@ -15,7 +15,9 @@ FROM docker.m.daocloud.io/rust:1.93-slim AS gateway-builder
 WORKDIR /build
 
 # apt 换清华镜像 + 装编译期依赖（与 runtime 阶段的 apt 源保持一致）
-RUN sed -i 's@deb.debian.org@mirrors.tuna.tsinghua.edu.cn@g' /etc/apt/sources.list.d/debian.sources &&\
+# Acquire::Retries：镜像站限流断连时自动重试（默认 0，单个包下载失败整个 RUN 就失败）
+RUN echo 'Acquire::Retries "5";' > /etc/apt/apt.conf.d/80-retries &&\
+    sed -i 's@deb.debian.org@mirrors.tuna.tsinghua.edu.cn@g' /etc/apt/sources.list.d/debian.sources &&\
     apt-get update &&\
     apt-get install -y --no-install-recommends \
         libssl-dev \
@@ -49,7 +51,10 @@ WORKDIR /app
 # - tzdata + Asia/Shanghai：日志与状态时间戳对齐北京时间（compose 里 TZ 同值）
 # - ca-certificates：gateway 侧 HTTPS 证书链（SSRF 校验的 DNS 解析也依赖系统解析器）
 # apt 源换清华镜像加速国内构建（与下方 pip 的清华源一致）
-RUN sed -i 's@deb.debian.org@mirrors.tuna.tsinghua.edu.cn@g' /etc/apt/sources.list.d/debian.sources &&\
+# Acquire::Retries：LibreOffice 上百个包并发下载时容易被镜像站限流断连，
+# 自动重试 5 次；仍失败可临时把源换成 mirrors.aliyun.com（替换规则同款）
+RUN echo 'Acquire::Retries "5";' > /etc/apt/apt.conf.d/80-retries &&\
+    sed -i 's@deb.debian.org@mirrors.tuna.tsinghua.edu.cn@g' /etc/apt/sources.list.d/debian.sources &&\
     apt-get update &&\
     export DEBIAN_FRONTEND=noninteractive &&\
     apt-get install -y --no-install-recommends \

@@ -95,6 +95,12 @@ PY
 log "等待 Redis 就绪..."
 waited=0
 while : ; do
+    # 收到外部停止信号（docker stop / compose down）时立即退出，
+    # 否则 docker 会等满 stop_grace_period 再强杀，拖慢所有停容器操作
+    if [ "$SHUTTING_DOWN" -eq 1 ]; then
+        log "等待 Redis 期间收到停止信号，退出"
+        exit 0
+    fi
     probe_redis
     rc=$?
     if [ "$rc" -eq 0 ]; then

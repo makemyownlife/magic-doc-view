@@ -46,6 +46,9 @@ services:
       # 转码工作目录（下载的源文件、LibreOffice profile）
       - ./tmp:/app/worker/tmp
 
+    networks:
+      - docview-shared
+
 networks:
   docview-shared:
     name: docview-shared
