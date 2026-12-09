@@ -61,23 +61,25 @@ function openPreviewDemo() {
     </header>
 
     <!-- ========== Demo Lab ========== -->
-    <section id="demo" class="section section-alt">
+    <section id="demo" class="section section-alt demo-section">
       <h2>在线演示</h2>
 
-      <form class="input-row" @submit.prevent="openPreviewDemo">
-        <input
-          v-model="inputUrl"
-          type="text"
-          placeholder="https://javayong.cn/pics/1.pptx"
-        />
-        <button type="submit" :disabled="!inputUrl.trim()">预览</button>
-      </form>
-      <ul class="demo-notes">
-        <li>点击「预览」在新窗口打开 <code>preview.html?url=&lt;<span class="nb">文件地址</span>&gt;</code>，自动建任务并轮询（loading 图标）。</li>
-        <li>转码完成后原地渲染 PDF，<strong>地址栏全程不变</strong>。</li>
-        <li>业务系统嵌入同款 URL 即可获得一致的预览体验。</li>
-        <li>文件地址需能被部署服务器访问（公网可达）。</li>
-      </ul>
+      <div class="demo-card">
+        <form class="input-row" @submit.prevent="openPreviewDemo">
+          <input
+            v-model="inputUrl"
+            type="text"
+            placeholder="https://javayong.cn/pics/1.pptx"
+          />
+          <button type="submit" :disabled="!inputUrl.trim()">预览</button>
+        </form>
+        <ul class="demo-notes">
+          <li>点击「预览」在新窗口打开 <code>preview.html?url=&lt;<span class="nb">文件地址</span>&gt;</code>，自动建任务并轮询（loading 图标）。</li>
+          <li>转码完成后原地渲染 PDF，<strong>地址栏全程不变</strong>。</li>
+          <li>业务系统嵌入同款 URL 即可获得一致的预览体验。</li>
+          <li>文件地址需能被部署服务器访问（公网可达）。</li>
+        </ul>
+      </div>
     </section>
 
     <!-- ========== 页脚 ========== -->
@@ -139,8 +141,16 @@ body { margin: 0; background: #f5f6f8; font-family: system-ui, -apple-system, sa
 .section-alt > * { max-width: 1000px; margin-left: auto; margin-right: auto; }
 .section h2 { margin: 0 0 10px; font-size: 26px; text-align: center; }
 
+/* ===== Demo 卡片：表单 + 说明收进一块，视觉上成组 ===== */
+.demo-section { background: #f1f5f9; }
+.demo-card {
+  max-width: 680px; margin: 30px auto 0; padding: 26px 28px;
+  background: #fff; border: 1px solid #e2e8f0; border-radius: 14px;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, .07);
+}
+
 /* ===== Demo 表单 ===== */
-.input-row { display: flex; gap: 10px; max-width: 680px; margin: 30px auto 0; }
+.input-row { display: flex; gap: 10px; }
 .input-row input {
   flex: 1; padding: 12px 14px; font-size: 14px;
   border: 1px solid #d4d7de; border-radius: 8px; outline: none;
@@ -153,7 +163,8 @@ body { margin: 0; background: #f5f6f8; font-family: system-ui, -apple-system, sa
 .input-row button:disabled { background: #a9c6ff; cursor: not-allowed; }
 /* 说明条目：逐条列出，避免长段落居中排版把词拆行 */
 .demo-notes {
-  max-width: 680px; margin: 24px auto 0; padding: 0; list-style: none;
+  margin: 20px 0 0; padding: 16px 0 0; list-style: none;
+  border-top: 1px solid #eef1f5;
   color: #94a3b8; font-size: 13px; line-height: 1.8; text-align: left;
 }
 .demo-notes li { position: relative; padding-left: 16px; margin-bottom: 4px; }
