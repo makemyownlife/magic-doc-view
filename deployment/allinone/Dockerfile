@@ -146,7 +146,7 @@ COPY deployment/allinone/healthcheck.py /app/healthcheck.py
 # 目录约定（与 compose 的挂载点一一对应）：
 #   /app/gateway  —— gateway 的 cwd：config.yaml / static（预览页模板）/ logs / data（SQLite）
 #   /app/worker   —— worker 的 cwd：config.yaml / logs / tmp（中间产物）
-#   /data/preview —— 共享产物目录：worker 写 {task_id}.pdf，gateway 读同一个文件
+#   /data/preview —— 共享产物目录：worker 写 {url_sha256 或 task_id}.pdf，gateway 读同一个文件
 RUN mkdir -p /app/gateway/static /app/gateway/logs /app/gateway/data \
              /app/worker/logs /app/worker/tmp \
              /data/preview

@@ -46,8 +46,13 @@ class OfficeComponent(ABC):
         output_dir: Path,
         task_id: str,
         file_ext: str,
+        output_name: str = "",
     ) -> Path:
-        """把 Office 文档转换为最终 PDF。"""
+        """把 Office 文档转换为最终 PDF。
+
+        ``output_name`` 为最终文件名（如 ``{url_sha256}.pdf``），缺省按 task_id 命名；
+        LibreOffice 中间产物与暂存文件仍按 task_id 命名，与 output_name 无关。
+        """
 
 
 class LibreOfficeComponent(OfficeComponent):
@@ -106,6 +111,7 @@ class LibreOfficeComponent(OfficeComponent):
         output_dir: Path,
         task_id: str,
         file_ext: str,
+        output_name: str = "",
     ) -> Path:
         if not self._running:
             raise ConversionError("LibreOfficeComponent 未启动")
@@ -124,6 +130,7 @@ class LibreOfficeComponent(OfficeComponent):
                 output_dir.resolve(),
                 task_id,
                 file_ext,
+                output_name,
             )
         finally:
             self._slots.release()
@@ -135,6 +142,7 @@ class LibreOfficeComponent(OfficeComponent):
         output_dir: Path,
         task_id: str,
         file_ext: str,
+        output_name: str = "",
     ) -> Path:
         named_source = task_dir / f"{task_id}.{file_ext}"
         if source_path != named_source:
@@ -194,7 +202,9 @@ class LibreOfficeComponent(OfficeComponent):
             raise ConversionError("LibreOffice 产物不是合法 PDF")
 
         output_dir.mkdir(parents=True, exist_ok=True)
-        final_path = output_dir / f"{task_id}.pdf"
+        # 最终产物按 output_name 命名（缺省 task_id；gateway 传 URL hash 以复用产物），
+        # 暂存文件仍按 task_id，两个同 URL 任务并发时不会共用同一个暂存文件
+        final_path = output_dir / (output_name or f"{task_id}.pdf")
         staged_path = output_dir / f".{task_id}.pdf.tmp"
         try:
             shutil.move(str(produced), str(staged_path))

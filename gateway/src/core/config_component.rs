@@ -319,7 +319,7 @@ pub struct Doc {
     /// 转码任务队列名（gateway RPUSH → worker BLPOP）
     #[serde(default = "default_doc_transcode_queue")]
     pub transcode_queue: String,
-    /// 转码产物目录（与 worker 共享；gateway 读 `{output_dir}/{task_id}.pdf` 下发）
+    /// 转码产物目录（与 worker 共享；gateway 按 url_sha256/task_id 推导文件名后下发）
     #[serde(default = "default_doc_output_dir")]
     pub output_dir: String,
     /// 允许的源文件扩展名（小写，无点）
@@ -331,6 +331,9 @@ pub struct Doc {
     /// worker 状态回写 key 配置（读侧仅作提示，写入侧在 worker）
     #[serde(default)]
     pub task_status: DocTaskStatus,
+    /// 转码结果复用配置（按 URL SHA-256 去重）
+    #[serde(default)]
+    pub reuse: DocReuse,
 }
 
 impl Default for Doc {
@@ -341,6 +344,7 @@ impl Default for Doc {
             allow_exts: default_doc_allow_exts(),
             preview: DocPreview::default(),
             task_status: DocTaskStatus::default(),
+            reuse: DocReuse::default(),
         }
     }
 }
@@ -414,6 +418,26 @@ fn default_status_key_prefix() -> String {
 
 fn default_status_ttl() -> u64 {
     604_800 // 7 天
+}
+
+/// 转码结果复用配置（按 URL SHA-256 去重）
+#[derive(Debug, Serialize, Deserialize, Clone)]
+pub struct DocReuse {
+    /// 在途任务（pending/transcoding）参与复用的最大年龄（秒）：
+    /// 超龄视为死任务（如 worker 丢消息）不再挂靠。须大于单任务最坏耗时
+    /// （下载 60s + 排队 60s + 转码 300s = 420s），远小于状态 TTL（604800s）
+    #[serde(default = "default_reuse_in_flight_ttl")]
+    pub in_flight_ttl_secs: u64,
+}
+
+impl Default for DocReuse {
+    fn default() -> Self {
+        DocReuse { in_flight_ttl_secs: default_reuse_in_flight_ttl() }
+    }
+}
+
+fn default_reuse_in_flight_ttl() -> u64 {
+    1800
 }
 
 impl AppConfig {

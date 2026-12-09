@@ -1,6 +1,11 @@
-//! 文档转码任务业务逻辑：创建（校验→入库→入队）与查询（DB+Redis 惰性同步）
+//! 文档转码任务业务逻辑：创建（校验→复用查找→入库→入队）与查询（DB+Redis 惰性同步）
+//!
+//! 同一 file_url 的转码结果按 URL 的 SHA-256 复用：产物文件名、复用键都是这个 hash，
+//! 调用方传 force=true 可跳过复用强制重转（文件原地更新后的刷新手段）。
 
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use crate::core::config_component::Doc;
@@ -25,6 +30,9 @@ pub struct CreateTaskRequest {
     /// 可选，缺省从 URL 提取
     #[serde(default)]
     pub file_name: Option<String>,
+    /// 可选，true 时跳过复用强制重新转码（同 URL 文件原地更新后刷新用）
+    #[serde(default)]
+    pub force: bool,
 }
 
 /// 创建任务响应
@@ -32,6 +40,9 @@ pub struct CreateTaskRequest {
 pub struct CreateTaskData {
     pub task_id: String,
     pub status: String,
+    /// 命中已完成任务时直接签发的预览地址（带签名+过期）；新任务无此字段
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub preview_url: Option<String>,
 }
 
 /// 查询任务响应
@@ -65,30 +76,57 @@ impl DocTaskService {
         Self { repo, redis, doc }
     }
 
-    /// 创建转码任务：URL 校验 → 入库(pending) → 入队
+    /// 创建转码任务：URL 校验 → 复用查找（force 可跳过）→ 入库(pending) → 入队
     ///
+    /// 同一 file_url 已有可用任务（转码完成或在途）时直接复用：返回原任务的
+    /// task_id，已完成则附带签发的 preview_url，不再重复下载转码。文件被原地
+    /// 更新后，调用方传 force=true 强制重转并覆盖旧产物。
     /// 入队失败时把 DB 记录置为 failed（error_msg=入队失败）并返回 500。
     pub async fn create_task(&self, req: CreateTaskRequest) -> SvcResult<CreateTaskData> {
-        // 1. URL 校验（含 SSRF 防护与扩展名白名单）
+        // 1. URL 校验（含 SSRF 防护与扩展名白名单）：保持在复用查找之前，
+        //    收紧 allow_exts / SSRF 黑名单对命中缓存的请求同样生效
         let checked = url_validator::validate_with_dns(&req.file_url, &self.doc.allow_exts)
             .await
             .map_err(to_svc_error)?;
+        let source_url = req.file_url.trim().to_string();
+        let sha = url_sha256(&source_url);
 
-        // 2. 生成 task_id 并入库
+        // 2. 复用查找：同 URL 已有可用任务则直接返回（不新建行）
+        if !req.force {
+            if let Some(hit) = self.find_reusable(&sha).await.map_err(|e| {
+                (ErrorCodeConstants::INTERNAL_SERVER_ERROR.code, format!("复用查找失败: {e}"))
+            })? {
+                log::info!(
+                    "复用转码结果: task_id={} url_sha256={} status={}",
+                    hit.task_id,
+                    sha,
+                    hit.status
+                );
+                let data = self.to_status_data(&hit)?;
+                return Ok(CreateTaskData {
+                    task_id: data.task_id,
+                    status: data.status,
+                    preview_url: data.preview_url,
+                });
+            }
+        }
+
+        // 3. 生成 task_id 并入库
         let task_id = uuid::Uuid::new_v4().simple().to_string();
         let now = crate::core::time_util::now_cn();
         let file_name = req.file_name.unwrap_or(checked.file_name);
         self.repo
-            .insert(&task_id, req.file_url.trim(), &file_name, &checked.file_ext, &now)
+            .insert(&task_id, &sha, &source_url, &file_name, &checked.file_ext, &now)
             .await
             .map_err(|e| (ErrorCodeConstants::INTERNAL_SERVER_ERROR.code, format!("任务入库失败: {e}")))?;
 
-        // 3. 入队（payload 契约：改动需同步 worker/domain/task.py）
+        // 4. 入队（payload 契约：改动需同步 worker/domain/task.py）
         let payload = serde_json::json!({
             "task_id": task_id,
-            "source_url": req.file_url.trim(),
+            "source_url": source_url,
             "file_name": file_name,
             "file_ext": checked.file_ext,
+            "url_sha256": sha,
             "created_at": now,
         });
         if let Err(e) = self.redis.rpush(&self.doc.transcode_queue, &payload.to_string()).await {
@@ -105,7 +143,11 @@ impl DocTaskService {
             return Err((ErrorCodeConstants::INTERNAL_SERVER_ERROR.code, msg));
         }
 
-        Ok(CreateTaskData { task_id, status: doc_task::status::PENDING.to_string() })
+        Ok(CreateTaskData {
+            task_id,
+            status: doc_task::status::PENDING.to_string(),
+            preview_url: None,
+        })
     }
 
     /// 查询任务状态：DB 为主，非终态时读 Redis 补实时状态并惰性回写 DB
@@ -119,63 +161,151 @@ impl DocTaskService {
             None => return Err((doc_err::DOC_NOT_FOUND.code, doc_err::DOC_NOT_FOUND.msg.to_string())),
         };
 
-        let mut status = model.status.clone();
-        let mut preview_path = model.preview_path.clone();
-        let mut error_msg = model.error_msg.clone();
+        let model = self.sync_terminal_from_worker(model).await;
+        self.to_status_data(&model)
+    }
 
-        // 非终态时读 worker 回写的实时状态（Redis 不可用/无记录时静默保持 DB 值）
-        if status != doc_task::status::SUCCESS && status != doc_task::status::FAILED {
-            let key = format!("{}{}", self.doc.task_status.key_prefix, task_id);
+    /// 按 task_id 解析产物在磁盘上的路径（流式下发用）
+    ///
+    /// 任务不存在或产物缺失时返回 None。产物命名见 [`artifact_name`]。
+    pub async fn artifact_path(&self, task_id: &str) -> anyhow::Result<Option<PathBuf>> {
+        let model = self.repo.get_by_task_id(task_id).await?;
+        Ok(match model {
+            Some(m) => self.resolve_artifact(&m).await,
+            None => None,
+        })
+    }
+
+    /// 非终态任务读 worker 写的 Redis 实时状态，终态则惰性回写 DB（best-effort）
+    ///
+    /// Redis 不可用/无记录时静默保持 DB 值。查询接口与复用查找共用——存在
+    /// 「worker 已转完但没人查询过」的行，复用前必须先同步。
+    async fn sync_terminal_from_worker(&self, mut model: doc_task::Model) -> doc_task::Model {
+        if model.status != doc_task::status::SUCCESS && model.status != doc_task::status::FAILED {
+            let key = format!("{}{}", self.doc.task_status.key_prefix, model.task_id);
             if let Ok(Some(raw)) = self.redis.get_value(&key).await {
                 if let Ok(worker_status) = serde_json::from_str::<WorkerStatus>(&raw) {
                     let terminal = worker_status.status == doc_task::status::SUCCESS
                         || worker_status.status == doc_task::status::FAILED;
                     if terminal {
-                        status = worker_status.status;
-                        preview_path = worker_status.preview_path;
-                        error_msg = worker_status.error_msg;
                         // 惰性回写 DB（best-effort，失败只打日志）
                         if let Err(e) = self
                             .repo
                             .update_status(
-                                task_id,
-                                &status,
-                                &preview_path,
-                                &error_msg,
+                                &model.task_id,
+                                &worker_status.status,
+                                &worker_status.preview_path,
+                                &worker_status.error_msg,
                                 &crate::core::time_util::now_cn(),
                             )
                             .await
                         {
-                            log::error!("task_id={task_id} Redis 终态回写 DB 失败: {e}");
+                            log::error!("task_id={} Redis 终态回写 DB 失败: {e}", model.task_id);
                         }
+                        model.status = worker_status.status;
+                        model.preview_path = worker_status.preview_path;
+                        model.error_msg = worker_status.error_msg;
                     }
                 }
             }
         }
+        model
+    }
 
+    /// Model → 查询响应：failed 走错误信封，success 且有产物时签发预览地址
+    fn to_status_data(&self, model: &doc_task::Model) -> SvcResult<TaskStatusData> {
         // 任务失败统一走错误信封（code != 0，msg=失败原因），不再占用 data.error_msg：
         // 调用方按顶层 code 分支即可，与"任务不存在"等其它错误的处理路径一致。
         // 失败原因以 DB/worker 回写的 error_msg 为准，为空时退回常量默认文案。
-        if status == doc_task::status::FAILED {
-            let msg = if error_msg.is_empty() {
+        if model.status == doc_task::status::FAILED {
+            let msg = if model.error_msg.is_empty() {
                 doc_err::DOC_TRANSCODE_FAILED.msg.to_string()
             } else {
-                error_msg
+                model.error_msg.clone()
             };
             return Err((doc_err::DOC_TRANSCODE_FAILED.code, msg));
         }
 
-        let preview_url = if status == doc_task::status::SUCCESS && !preview_path.is_empty() {
+        let preview_url = if model.status == doc_task::status::SUCCESS
+            && !model.preview_path.is_empty()
+        {
             Some(preview_sign_service::issue_preview_url(
                 &self.doc.preview.sign_secret,
-                task_id,
+                &model.task_id,
                 self.doc.preview.url_ttl_secs,
             ))
         } else {
             None
         };
 
-        Ok(TaskStatusData { task_id: task_id.to_string(), status, preview_url })
+        Ok(TaskStatusData {
+            task_id: model.task_id.clone(),
+            status: model.status.clone(),
+            preview_url,
+        })
+    }
+
+    /// 按 URL hash 找可复用的任务（建任务时调用）
+    ///
+    /// 候选按 id 倒序逐条检查：先同步 worker 实时状态；success 须产物仍在盘上
+    /// （文件可能被人工清理，缺失当未命中继续下一条）；在途任务直接挂靠等结果；
+    /// failed 跳过。
+    async fn find_reusable(&self, sha: &str) -> anyhow::Result<Option<doc_task::Model>> {
+        let in_flight_since =
+            crate::core::time_util::now_cn_minus_secs(self.doc.reuse.in_flight_ttl_secs as i64);
+        let candidates = self.repo.find_reusable_by_url_sha256(sha, &in_flight_since).await?;
+        for model in candidates {
+            let model = self.sync_terminal_from_worker(model).await;
+            match model.status.as_str() {
+                doc_task::status::SUCCESS => {
+                    if self.resolve_artifact(&model).await.is_some() {
+                        return Ok(Some(model));
+                    }
+                }
+                // pending/transcoding：挂靠到同一个在途任务上等结果
+                doc_task::status::PENDING | doc_task::status::TRANSCODING => return Ok(Some(model)),
+                _ => {}
+            }
+        }
+        Ok(None)
+    }
+
+    /// 解析任务产物在磁盘上的路径；产物不存在时返回 None
+    ///
+    /// 优先按 url_sha256 命名（新任务），缺失回退 `{task_id}.pdf`（历史任务，
+    /// 以及 gateway 已升级、worker 仍按旧命名产出的混部窗口期）。
+    async fn resolve_artifact(&self, model: &doc_task::Model) -> Option<PathBuf> {
+        let output_dir = std::path::Path::new(&self.doc.output_dir);
+        for name in [artifact_name(&model.task_id, &model.url_sha256), format!("{}.pdf", model.task_id)] {
+            let path = output_dir.join(name);
+            if tokio::fs::metadata(&path).await.map(|m| m.is_file()).unwrap_or(false) {
+                return Some(path);
+            }
+        }
+        None
+    }
+}
+
+/// 源文件 URL 的 SHA-256（小写 hex）：转码结果复用的键、产物文件名
+///
+/// 对 trim 后的原始串整体计算，不做任何规范化——去查询串会让同一下载端点
+/// 背后的不同资源互相命中；调用方传带时效签名的 URL 时自然不会命中缓存。
+pub fn url_sha256(source_url: &str) -> String {
+    format!("{:x}", Sha256::digest(source_url.as_bytes()))
+}
+
+/// 任务产物文件名：URL hash 合法时按 hash 命名（跨任务复用同一份文件），
+/// 否则按 task_id（历史行 / 未写入 hash 的行）
+///
+/// hash 由 gateway 自己计算入库，这里只做格式把关；不接受 worker 回写的
+/// preview_path 参与路径拼接，避免把可写路径的控制权交给外部输入。
+pub fn artifact_name(task_id: &str, url_sha256: &str) -> String {
+    let is_sha = url_sha256.len() == 64
+        && url_sha256.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'));
+    if is_sha {
+        format!("{url_sha256}.pdf")
+    } else {
+        format!("{task_id}.pdf")
     }
 }
 
@@ -213,5 +343,35 @@ mod tests {
         let parsed: WorkerStatus = serde_json::from_str(raw).unwrap();
         assert_eq!(parsed.status, "failed");
         assert_eq!(parsed.error_msg, "文档格式不支持：exe");
+    }
+
+    #[test]
+    fn test_url_sha256_known_vectors() {
+        // SHA-256 标准向量
+        assert_eq!(
+            url_sha256(""),
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        );
+        assert_eq!(
+            url_sha256("abc"),
+            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+        );
+        let sha = url_sha256("https://javayong.cn/pics/1.pptx");
+        assert_eq!(sha.len(), 64);
+        assert!(sha.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')));
+    }
+
+    #[test]
+    fn test_artifact_name() {
+        let sha = "84a5c5a8b591df2c66748839653f8995c861fef748c5355ef1b9452eee21a9d6";
+        // 合法 hash → 按 hash 命名（产物跨任务复用）
+        assert_eq!(artifact_name("t-1", sha), format!("{sha}.pdf"));
+        // 空 / 历史行 → 按 task_id
+        assert_eq!(artifact_name("t-1", ""), "t-1.pdf");
+        // 非法值（大写、63 位、路径穿越、带分隔符）一律回退 task_id，绝不参与路径拼接
+        assert_eq!(artifact_name("t-1", &sha.to_uppercase()), "t-1.pdf");
+        assert_eq!(artifact_name("t-1", &sha[..63]), "t-1.pdf");
+        assert_eq!(artifact_name("t-1", "../x"), "t-1.pdf");
+        assert_eq!(artifact_name("t-1", "a/b%2F..cd"), "t-1.pdf");
     }
 }

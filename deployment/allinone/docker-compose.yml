@@ -49,7 +49,7 @@ services:
       - ./logs/worker:/app/worker/logs
       # SQLite 数据文件目录
       - ./data/gateway:/app/gateway/data
-      # 共享产物目录：worker 写 {task_id}.pdf，gateway 从同一路径读
+      # 共享产物目录：worker 写 {url_sha256 或 task_id}.pdf，gateway 从同一路径读
       - ./data/preview:/data/preview
       # 转码工作目录（下载的源文件、LibreOffice profile）
       - ./tmp:/app/worker/tmp

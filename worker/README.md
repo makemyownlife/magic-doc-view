@@ -60,19 +60,20 @@ worker/
 
 | 扩展名 | 处理方式 |
 |--------|----------|
-| pdf | 直通（魔数校验后复制为 `{task_id}.pdf`） |
+| pdf | 直通（魔数校验后复制为产物文件名） |
 | doc/docx/xls/xlsx/ppt/pptx | `soffice --headless --convert-to pdf` |
 | 其他 | 失败（error_code=1000700002 文档格式不支持） |
 
 关键细节（结合 kkFileView 经验）：
 
-- 产物统一按 task_id 命名：`{output_dir}/{task_id}.pdf`
+- 产物命名：payload 带 `url_sha256` 时按 hash 命名（`{output_dir}/{url_sha256}.pdf`，gateway 据此跨任务复用产物）；旧 gateway 的 payload 不带时按 `{task_id}.pdf`
+- 暂存文件与 LibreOffice 中间产物始终按 task_id 命名（`.{task_id}.pdf.tmp`），同 URL 任务并发时互不干扰
 - Worker 启动时执行 `soffice --headless --version`，不可用则快速失败
 - `office.pool_size` 控制 Office 转换槽位，PDF 直通不占槽位
 - 每任务独立进程和绝对 `UserInstallation=file:///...` profile
 - 转码超时先 SIGTERM，宽限期后再 SIGKILL 整个进程组
 - 同时保留 stdout/stderr 尾部，便于定位 LibreOffice 转换失败
-- 输出先写 `{output_dir}/.{task_id}.pdf.tmp`，校验后原子替换
+- 输出先写暂存文件，校验后原子替换
 - 下载限时（60s）限量（50MB），下载后魔数与扩展名交叉校验
 
 当前 `LibreOfficeComponent` 采用任务级独立进程，不是 kkFileView/JODConverter 的
@@ -125,8 +126,9 @@ curl -F "file=@合同.docx" http://127.0.0.1:8095/api/v1/convert -o 合同.pdf
 - 消费 `docview:transcode:queue`（gateway RPUSH），失败任务落 `docview:transcode:dead`（**不自动重试**，人工 RPUSH 原 body 可重放）
 - 入队 payload（gateway/doc_task_service.rs 为唯一事实源）：
   ```json
-  {"task_id": "...", "source_url": "...", "file_name": "...", "file_ext": "docx", "created_at": "..."}
+  {"task_id": "...", "source_url": "...", "file_name": "...", "file_ext": "docx", "url_sha256": "...", "created_at": "..."}
   ```
+  `url_sha256` 为源文件 URL 的 SHA-256（64 位小写 hex），决定产物文件名；可为空（旧 gateway），为空时产物按 task_id 命名
 - 状态回写 key `docview:task:{task_id}`（gateway 查询接口读取并惰性回写 DB），JSON 契约（gateway WorkerStatus 结构对齐）：
   ```json
   {"task_id": "...", "status": "transcoding|success|failed", "preview_path": "...", "error_code": 0, "error_msg": "", "finished_at": "..."}

@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from domain.errors import TaskValidationError
 
 TASK_ID_PATTERN = re.compile(r"^[0-9a-f]{32}$")
+URL_SHA256_PATTERN = re.compile(r"^[0-9a-f]{64}$")
 SUPPORTED_EXTENSIONS = frozenset({"pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx"})
 
 
@@ -18,6 +19,13 @@ class TranscodeTask:
     file_name: str
     file_ext: str
     created_at: str = ""
+    # 源文件 URL 的 SHA-256（gateway 建任务时计算写入；缺省为空，兼容旧 gateway）
+    url_sha256: str = ""
+
+    @property
+    def artifact_name(self) -> str:
+        """最终产物文件名：有 URL hash 时按 hash 命名（同 URL 跨任务复用同一份），否则按 task_id"""
+        return f"{self.url_sha256 or self.task_id}.pdf"
 
     @classmethod
     def from_payload(cls, payload: dict) -> "TranscodeTask":
@@ -28,6 +36,7 @@ class TranscodeTask:
         source_url = str(payload.get("source_url") or "").strip()
         file_name = str(payload.get("file_name") or "").strip()
         file_ext = str(payload.get("file_ext") or "").strip().lower().lstrip(".")
+        url_sha256 = str(payload.get("url_sha256") or "").strip().lower()
 
         if not TASK_ID_PATTERN.fullmatch(task_id):
             raise TaskValidationError("task_id 必须是 32 位小写 UUID hex")
@@ -35,6 +44,8 @@ class TranscodeTask:
             raise TaskValidationError("缺少 source_url")
         if file_ext not in SUPPORTED_EXTENSIONS:
             raise TaskValidationError(f"file_ext 不受支持: {file_ext or '<empty>'}")
+        if url_sha256 and not URL_SHA256_PATTERN.fullmatch(url_sha256):
+            raise TaskValidationError("url_sha256 必须是 64 位小写 hex（可为空，兼容旧 gateway）")
         if not file_name:
             file_name = f"{task_id}.{file_ext}"
 
@@ -44,4 +55,5 @@ class TranscodeTask:
             file_name=file_name,
             file_ext=file_ext,
             created_at=str(payload.get("created_at") or ""),
+            url_sha256=url_sha256,
         )

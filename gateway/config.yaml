@@ -72,3 +72,8 @@ doc:
   task_status:
     key_prefix: "docview:task:"                # worker 状态回写 key：{prefix}{task_id}
     ttl_secs: 604800                           # 状态 TTL（秒，7 天）
+  # 转码结果复用（按 file_url 的 SHA-256 去重：同一 URL 直接复用已转好的产物，
+  # 产物按 {url_sha256}.pdf 命名；建任务传 force=true 可跳过复用强制重转）
+  reuse:
+    in_flight_ttl_secs: 1800   # 在途任务挂靠的最长年龄（秒），超龄视为死任务重新建任务；
+                               # 须大于单任务最坏耗时（下载 60s + 排队 60s + 转码 300s = 420s）

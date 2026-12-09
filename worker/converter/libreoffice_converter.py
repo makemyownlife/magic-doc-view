@@ -17,4 +17,5 @@ class LibreOfficeConverter(BaseConverter):
             output_dir=context.output_dir,
             task_id=context.task.task_id,
             file_ext=context.task.file_ext,
+            output_name=context.task.artifact_name,
         )

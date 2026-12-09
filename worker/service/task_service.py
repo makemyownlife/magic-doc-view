@@ -68,7 +68,7 @@ class TranscodeTaskService:
             logger.info("任务完成: task_id=%s output=%s", task.task_id, output_path)
             self._status_store.report_success(
                 task.task_id,
-                preview_path=f"{task.task_id}.pdf",
+                preview_path=task.artifact_name,
             )
         except UnsupportedFormatError as exc:
             self._report_failed(task, ERROR_FORMAT_UNSUPPORTED, exc)

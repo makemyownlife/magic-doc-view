@@ -66,7 +66,7 @@ auth:
   client_secret: "69abcb7b-0d0f-487c-8786-17927ad62ddb"
 doc:
   transcode_queue: "docview:transcode:queue"
-  # 共享产物目录：worker 把转码结果写成 {output_dir}/{task_id}.pdf，gateway 从同一路径读取下发
+  # 共享产物目录：worker 把转码结果写成 {output_dir}/{url_sha256 或 task_id}.pdf，gateway 从同一路径读取下发
   output_dir: "/data/preview"
   allow_exts: [pdf, doc, docx, xls, xlsx, ppt, pptx]
   preview:
@@ -75,3 +75,7 @@ doc:
   task_status:
     key_prefix: "docview:task:"
     ttl_secs: 604800
+  # 转码结果复用（按 file_url 的 SHA-256 去重：同一 URL 直接复用已转好的产物；
+  # 建任务传 force=true 可跳过复用强制重转）
+  reuse:
+    in_flight_ttl_secs: 1800

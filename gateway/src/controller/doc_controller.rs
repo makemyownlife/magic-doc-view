@@ -1,10 +1,10 @@
 //! 文档预览相关接口
 //!
 //! - GET  /                     首页（?url= 一站式预览入口，前端驱动建任务+轮询）
-//! - POST /api/doc/tasks        创建转码任务（限流 upload 场景）
+//! - POST /api/doc/tasks        创建转码任务（限流 upload 场景；同 URL 命中复用时附带 preview_url）
 //! - GET  /api/doc/tasks/{id}   查询任务状态（success 时返回签发的预览地址）
 //! - GET  /preview/{id}         预览页（验签 → 原样返回 view 构建的 Vue 预览页，页面自行拼流式地址）
-//! - GET  /api/doc/files/{id}   PDF 流式下发（验签 → 读共享产物目录，支持 Range）
+//! - GET  /api/doc/files/{id}   PDF 流式下发（验签 → 按任务解析产物路径，支持 Range）
 
 use axum::{
     Json,
@@ -13,7 +13,6 @@ use axum::{
     http::{HeaderMap, StatusCode, header},
     response::{Html, IntoResponse, Response},
 };
-use serde_json::json;
 use std::collections::HashMap;
 use std::net::SocketAddr;
 use std::sync::Arc;
@@ -127,12 +126,16 @@ pub async fn create_task(
             ErrorCodeConstants::BAD_REQUEST.code,
             format!("请求体不合法: {rej}"),
         )),
-        Ok(Json(req)) => service.create_task(CreateTaskRequest {
-            file_url: req.file_url,
-            file_name: req.file_name,
-        })
-        .await
-        .map(|data| json!({ "task_id": data.task_id, "status": data.status })),
+        // CreateTaskData 直接序列化（命中复用时附带可选 preview_url）
+        Ok(Json(req)) => {
+            service
+                .create_task(CreateTaskRequest {
+                    file_url: req.file_url,
+                    file_name: req.file_name,
+                    force: req.force,
+                })
+                .await
+        }
     };
 
     if let Err(e) = state.rate_limiter.release("upload", &user_id).await {
@@ -231,8 +234,27 @@ pub async fn download_file(
         );
     }
 
-    let path = std::path::Path::new(&state.doc_config.output_dir)
-        .join(format!("{task_id}.pdf"));
+    // 按任务解析产物路径：url_sha256 命名优先，缺失回退 {task_id}.pdf（历史任务）。
+    // 文件名由 gateway 侧列推导（url_sha256/task_id），不采信外部输入拼接路径
+    let service = make_service(&state);
+    let path = match service.artifact_path(&task_id).await {
+        Ok(Some(p)) => p,
+        Ok(None) => {
+            return error_response(
+                StatusCode::NOT_FOUND,
+                doc_err::DOC_NOT_FOUND.code,
+                doc_err::DOC_NOT_FOUND.msg,
+            );
+        }
+        Err(e) => {
+            log::error!("task_id={task_id} 产物路径解析失败: {e}");
+            return error_response(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                ErrorCodeConstants::INTERNAL_SERVER_ERROR.code,
+                ErrorCodeConstants::INTERNAL_SERVER_ERROR.msg,
+            );
+        }
+    };
     let bytes = match tokio::fs::read(&path).await {
         Ok(b) => b,
         Err(_) => {

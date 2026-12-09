@@ -4,7 +4,10 @@
 //! 经 Redis 回传后由查询接口惰性回写终态。
 
 use sea_orm::prelude::*;
-use sea_orm::{ActiveModelTrait, ColumnTrait, DatabaseConnection, EntityTrait, QueryFilter, Set};
+use sea_orm::{
+    ActiveModelTrait, ColumnTrait, Condition, DatabaseConnection, EntityTrait, QueryFilter,
+    QueryOrder, QuerySelect, Set,
+};
 use std::sync::Arc;
 
 // ========== Entity 定义 ==========
@@ -28,13 +31,17 @@ pub struct Model {
     pub file_ext: String,
     /// 状态机：pending → transcoding → success / failed
     pub status: String,
-    /// 产物相对 output_dir 路径，固定 `{task_id}.pdf`（成功后回填）
+    /// 产物相对 output_dir 路径（成功后 worker 回写），仅作非空门禁与排查展示；
+    /// 实际下发路径由 url_sha256 / task_id 推导（见 doc_task_service::artifact_name）
     pub preview_path: String,
     /// 失败原因（成功/进行中为空串）
     pub error_msg: String,
     /// 北京时间挂钟（Rust 侧 now_cn() 写入）
     pub created_at: String,
     pub updated_at: String,
+    /// 源文件 URL 的 SHA-256（小写 hex，64 位，gateway 建任务时计算写入）：
+    /// 转码结果复用的键、产物文件名；历史行 / 旧 gateway 写入的行无此值为空串
+    pub url_sha256: String,
 }
 
 #[derive(Copy, Clone, Debug, sea_orm::EnumIter, sea_orm::DeriveRelation)]
@@ -62,10 +69,11 @@ impl DocTaskRepository {
         Self { db }
     }
 
-    /// 插入 pending 任务记录，task_id 由调用方生成后传入
+    /// 插入 pending 任务记录，task_id 与 url_sha256 由调用方计算后传入
     ///
     /// # 参数
     /// - `task_id` / `source_url` / `file_name` / `file_ext`: 任务基础信息
+    /// - `url_sha256`: 源文件 URL 的 SHA-256（小写 hex，见 doc_task_service::url_sha256）
     /// - `now`: 北京时间挂钟（`now_cn()`）
     ///
     /// # 返回
@@ -73,6 +81,7 @@ impl DocTaskRepository {
     pub async fn insert(
         &self,
         task_id: &str,
+        url_sha256: &str,
         source_url: &str,
         file_name: &str,
         file_ext: &str,
@@ -80,6 +89,7 @@ impl DocTaskRepository {
     ) -> anyhow::Result<i64> {
         let active = ActiveModel {
             task_id: Set(task_id.to_string()),
+            url_sha256: Set(url_sha256.to_string()),
             source_url: Set(source_url.to_string()),
             file_name: Set(file_name.to_string()),
             file_ext: Set(file_ext.to_string()),
@@ -101,6 +111,35 @@ impl DocTaskRepository {
             .one(self.db.as_ref())
             .await?;
         Ok(model)
+    }
+
+    /// 按 URL hash 找可复用的任务：success 不限龄；pending/transcoding 须
+    /// `updated_at >= in_flight_since`（在途行的 updated_at 即入库时间，gateway
+    /// 只回写终态，超龄在途任务多半是消息丢失的死任务，不再挂靠）
+    ///
+    /// 按 id 倒序取最新的若干条，由调用方逐条做 Redis 状态同步与产物存在性检查
+    /// （`doc_task_service::find_reusable`）。
+    pub async fn find_reusable_by_url_sha256(
+        &self,
+        url_sha256: &str,
+        in_flight_since: &str,
+    ) -> anyhow::Result<Vec<Model>> {
+        let rows = Entity::find()
+            .filter(Column::UrlSha256.eq(url_sha256))
+            .filter(
+                Condition::any()
+                    .add(Column::Status.eq(status::SUCCESS))
+                    .add(
+                        Condition::all()
+                            .add(Column::Status.is_in([status::PENDING, status::TRANSCODING]))
+                            .add(Column::UpdatedAt.gte(in_flight_since)),
+                    ),
+            )
+            .order_by_desc(Column::Id)
+            .limit(8)
+            .all(self.db.as_ref())
+            .await?;
+        Ok(rows)
     }
 
     /// 更新任务状态与终态信息（时间戳由 Rust 侧写入）
@@ -135,8 +174,11 @@ mod tests {
     use sea_orm::Database;
 
     async fn test_repo() -> (DocTaskRepository, std::path::PathBuf) {
-        let dir = std::env::temp_dir().join("docview-doc-task-repo-test");
-        let _ = std::fs::remove_dir_all(&dir);
+        // 每个测试独立的临时目录，避免并行测试互相 remove_dir_all 踩坏连接
+        let dir = std::env::temp_dir().join(format!(
+            "docview-doc-task-repo-test-{}",
+            uuid::Uuid::new_v4().simple()
+        ));
         std::fs::create_dir_all(&dir).unwrap();
         let db = Database::connect(format!("sqlite://{}/test.db?mode=rwc", dir.display()))
             .await
@@ -148,8 +190,9 @@ mod tests {
     #[tokio::test]
     async fn test_insert_and_get() {
         let (repo, _dir) = test_repo().await;
+        let sha = "a".repeat(64);
         let id = repo
-            .insert("t-1", "https://example.com/a.docx", "a.docx", "docx", "2026-12-08 12:00:00")
+            .insert("t-1", &sha, "https://example.com/a.docx", "a.docx", "docx", "2026-12-08 12:00:00")
             .await
             .unwrap();
         assert!(id > 0);
@@ -158,12 +201,13 @@ mod tests {
         assert_eq!(model.status, status::PENDING);
         assert_eq!(model.file_ext, "docx");
         assert_eq!(model.preview_path, "");
+        assert_eq!(model.url_sha256, sha);
     }
 
     #[tokio::test]
     async fn test_update_status() {
         let (repo, _dir) = test_repo().await;
-        repo.insert("t-2", "https://example.com/a.pdf", "a.pdf", "pdf", "2026-12-08 12:00:00")
+        repo.insert("t-2", "", "https://example.com/a.pdf", "a.pdf", "pdf", "2026-12-08 12:00:00")
             .await
             .unwrap();
 
@@ -180,5 +224,31 @@ mod tests {
             .update_status("no-such", status::FAILED, "", "x", "2026-12-08 12:01:00")
             .await
             .is_err());
+    }
+
+    #[tokio::test]
+    async fn test_find_reusable_by_url_sha256() {
+        let (repo, _dir) = test_repo().await;
+        let sha = "a".repeat(64);
+        let old = "2026-12-08 10:00:00";
+        let fresh = "2026-12-08 12:00:00";
+
+        // 候选（按插入顺序 id 递增）：success 两条、新鲜 pending、过期 pending、
+        // failed、其它 hash、空 hash（历史行形状）
+        repo.insert("t-success", &sha, "u", "a.pdf", "pdf", old).await.unwrap();
+        repo.update_status("t-success", status::SUCCESS, "x.pdf", "", old).await.unwrap();
+        repo.insert("t-success-old", &sha, "u", "a.pdf", "pdf", old).await.unwrap();
+        repo.update_status("t-success-old", status::SUCCESS, "x.pdf", "", old).await.unwrap();
+        repo.insert("t-pending-fresh", &sha, "u", "a.pdf", "pdf", fresh).await.unwrap();
+        repo.insert("t-pending-stale", &sha, "u", "a.pdf", "pdf", old).await.unwrap();
+        repo.insert("t-failed", &sha, "u", "a.pdf", "pdf", fresh).await.unwrap();
+        repo.update_status("t-failed", status::FAILED, "", "err", fresh).await.unwrap();
+        repo.insert("t-other", &"b".repeat(64), "u", "a.pdf", "pdf", fresh).await.unwrap();
+        repo.insert("t-legacy", "", "u", "a.pdf", "pdf", fresh).await.unwrap();
+
+        let rows = repo.find_reusable_by_url_sha256(&sha, fresh).await.unwrap();
+        let ids: Vec<String> = rows.iter().map(|m| m.task_id.clone()).collect();
+        // 命中：success（不限龄）两条 + 新鲜 pending 一条；按 id 倒序
+        assert_eq!(ids, vec!["t-pending-fresh", "t-success-old", "t-success"]);
     }
 }

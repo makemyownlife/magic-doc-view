@@ -25,8 +25,9 @@ onMounted(async () => {
     // 在途状态不展示文案（排队中/转码中），只给 loading 图标
     loading.value = true
     try {
-      const taskId = await createTask(ctx.fileUrl)
-      const previewUrl = await pollTask(taskId)
+      const created = await createTask(ctx.fileUrl)
+      // 命中已完成的转码结果时 createTask 直接带回预览地址，免去轮询等待
+      const previewUrl = created.previewUrl ?? (await pollTask(created.taskId))
       await renderDocument(previewUrlToStreamUrl(previewUrl))
     } catch (e) {
       errorMsg.value = e instanceof Error && e.message ? e.message : String(e)

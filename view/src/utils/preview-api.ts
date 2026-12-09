@@ -2,7 +2,8 @@
  * 预览链路的 AJAX 客户端：建任务 + 轮询（首页与预览页共用）。
  *
  * 服务端契约：
- * - POST /api/doc/tasks           创建转码任务
+ * - POST /api/doc/tasks           创建转码任务（同一 URL 已转码过时直接复用，
+ *                                   data.preview_url 直接带回预览地址，免轮询）
  * - GET  /api/doc/tasks/{task_id} 查询任务状态
  * 两个接口均需调用方签名头（clientId / timestamp / signature，见 simple-sign.ts）；
  * 任务转码失败由 code != 0 承载（msg = 失败原因），code = 0 时 data.status 只剩
@@ -20,11 +21,18 @@ const CLIENT_ID = import.meta.env.VITE_CLIENT_ID || ''
 const CLIENT_SECRET = import.meta.env.VITE_CLIENT_SECRET || ''
 
 interface CommonResult<T> { code: number; msg: string; data?: T }
-interface CreateTaskData { task_id: string; status: string }
+interface CreateTaskData { task_id: string; status: string; preview_url?: string }
 interface TaskData { task_id: string; status: string; preview_url?: string }
 
-/** 创建转码任务，返回 task_id（失败抛 Error，message 为服务端给出的原因） */
-export async function createTask(fileUrl: string): Promise<string> {
+export interface CreatedTask {
+  taskId: string
+  /** 命中已完成的转码结果时直接签发的预览地址；新建任务无此字段，需要继续 pollTask */
+  previewUrl?: string
+}
+
+/** 创建转码任务（失败抛 Error，message 为服务端给出的原因）；
+ *  同一 URL 服务端已有可用转码结果时直接返回 previewUrl（免轮询） */
+export async function createTask(fileUrl: string): Promise<CreatedTask> {
   const fileName = fileUrl.split('/').pop()?.split('?')[0] || 'document'
   const res = await fetch(`${API_BASE}/api/doc/tasks`, {
     method: 'POST',
@@ -37,7 +45,7 @@ export async function createTask(fileUrl: string): Promise<string> {
   if (res.code !== 0 || !res.data) {
     throw new Error(res.msg || `创建任务失败（code=${res.code}）`)
   }
-  return res.data.task_id
+  return { taskId: res.data.task_id, previewUrl: res.data.preview_url }
 }
 
 /**

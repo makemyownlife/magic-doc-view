@@ -19,7 +19,7 @@
 |------|------|------|
 | GET | `/` | 首页（产品门面 + Demo 入口）；`?url=<文件地址>` 收敛跳转到一站式预览页 |
 | GET | `/static/preview.html?url=<文件地址>` | 一站式预览页：页面内 AJAX 建任务→轮询，loading 后原地渲染 PDF，地址栏不变（最简嵌入方式） |
-| POST | `/api/doc/tasks` | 创建转码任务：`{"file_url": "https://.../a.docx"}`（需签名头，见下文验收示例；SSRF 校验 + 扩展名白名单） |
+| POST | `/api/doc/tasks` | 创建转码任务：`{"file_url": "https://.../a.docx"}`（需签名头，见下文验收示例；SSRF 校验 + 扩展名白名单）。同一 URL 按 SHA-256 复用已转好的产物：命中时返回原 task_id，已完成则直接带 `preview_url`；`force: true` 跳过复用强制重转 |
 | GET | `/api/doc/tasks/{task_id}` | 查询状态；`status=success` 时返回带签名+过期的 `preview_url` |
 | GET | `/preview/{task_id}?expires=&sign=` | 预览页（验签后原样返回 view 构建的 Vue 页面，页面自行拼流式地址） |
 | GET | `/api/doc/files/{task_id}?expires=&sign=` | PDF 流式下发（支持 Range，206 分片） |

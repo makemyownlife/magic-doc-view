@@ -66,7 +66,7 @@ class TranscodeConfig:
     status key / 队列名与 gateway/config.yaml 的 doc 段为同一契约，改动需同步另一侧。
     """
 
-    # 转码产物目录（与 gateway 共享；gateway 读 {output_dir}/{task_id}.pdf 下发）
+    # 转码产物目录（与 gateway 共享；产物按 {url_sha256 或 task_id}.pdf 命名，gateway 按同名推导读取）
     output_dir: str = "./data/preview"
     # 下载大小上限（MB），超限中断删除
     download_max_mb: int = 50
