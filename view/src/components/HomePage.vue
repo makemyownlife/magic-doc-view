@@ -21,7 +21,7 @@ const API_BASE = import.meta.env.VITE_API_BASE || ''
 const CLIENT_ID = import.meta.env.VITE_CLIENT_ID || ''
 const CLIENT_SECRET = import.meta.env.VITE_CLIENT_SECRET || ''
 
-const inputUrl = ref('')
+const inputUrl = ref('https://javayong.cn/pics/1.pptx')
 const statusText = ref('')
 const errorMsg = ref('')
 const busy = ref(false)
@@ -126,7 +126,7 @@ async function pollTask(taskId: string): Promise<string> {
       <input
         v-model="inputUrl"
         type="text"
-        placeholder="https://javayong.cn/pics/测试.docx"
+        placeholder="https://javayong.cn/pics/1.pptx"
         :disabled="busy"
       />
       <button type="submit" :disabled="busy || !inputUrl.trim()">预览</button>
