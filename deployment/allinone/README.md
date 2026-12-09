@@ -106,6 +106,39 @@ Redis 密码留空表示无鉴权；Redis 有密码时填上（gateway 与 worke
 
 换路径（不想动 static 目录时）：启动容器时设环境变量 `PREVIEW_TEMPLATE_PATH=/绝对路径/preview.html`。
 
+## 验收清单
+
+部署完成后按以下三步验收「创建任务 → 转码 → 预览」全链路（实测转码 docx 约 3 秒，
+取决于源文件下载速度与文档复杂度）：
+
+```bash
+# 1. 创建任务。file_url 必须"公网可达"：gateway 有 SSRF 校验，会拒绝内网地址
+#    （127/10/172.16/192.168 与裸主机名），本机 http.server 或 docker 网络内文件服务都过不了；
+#    扩展名须在 doc.allow_exts 白名单内（pdf/doc/docx/xls/xlsx/ppt/pptx）
+curl -s -X POST http://127.0.0.1:8094/api/doc/tasks \
+  -H 'Content-Type: application/json' \
+  -d '{"file_url": "https://<公网地址>/测试.docx", "file_name": "测试.docx"}'
+# → {"code":0,"data":{"task_id":"...","status":"pending"}}
+
+# 2. 轮询状态（海外源下载可能数分钟，签名有效期 1 小时足够）
+curl -s http://127.0.0.1:8094/api/doc/tasks/<task_id>
+# → status=success 时返回带 expires + sign 的 preview_url
+
+# 3. 浏览器打开预览页（pdf.js 渲染，支持分片加载）
+open "http://127.0.0.1:8094/preview/<task_id>?expires=<expires>&sign=<sign>"
+```
+
+预期结果与检查点：
+
+| 检查项 | 预期 |
+|---|---|
+| 产物落盘 | `./data/preview/{task_id}.pdf`（宿主机挂载目录，gateway 与 worker 共享） |
+| PDF 流式下发 | `curl -H "Range: bytes=0-2047" .../api/doc/files/<task_id>?expires=..&sign=..` 返回 **206** |
+| 签名防护 | 直接访问 `/preview/<task_id>`（不带 sign）返回 403「预览地址缺少签名参数」 |
+| 失败链路 | 把 file_url 换成一个 404 地址重跑：状态回写 `failed`，`error_msg` 带下载失败原因 |
+
+转码产物不会自动清理，验收后可按需删除 `./data/preview/*.pdf` 与 `./tmp/<task_id>/`。
+
 ## 离线交付
 
 ```bash

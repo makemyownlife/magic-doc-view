@@ -23,6 +23,27 @@
 
 入队 payload 与 worker 状态回写 JSON 是**两侧契约**，详见 [gateway/README.md](gateway/README.md) 与 [worker/README.md](worker/README.md)。
 
+## 快速验收（allinone 部署）
+
+前置：`deployment/allinone` 已构建并启动（`./build.sh && ./start.sh`，Redis 可达）。
+
+```bash
+# 1. 创建任务。file_url 必须公网可达（gateway SSRF 校验拒绝内网地址），
+#    扩展名在白名单内（pdf/doc/docx/xls/xlsx/ppt/pptx）
+curl -s -X POST http://127.0.0.1:8094/api/doc/tasks -H 'Content-Type: application/json' \
+  -d '{"file_url": "https://<公网地址>/测试.docx", "file_name": "测试.docx"}'
+# → {"code":0,"data":{"task_id":"...","status":"pending"}}
+
+# 2. 轮询状态，status=success 时返回带签名与过期时间的 preview_url
+curl -s http://127.0.0.1:8094/api/doc/tasks/<task_id>
+
+# 3. 浏览器打开 preview_url，pdf.js 渲染 PDF；产物在 deployment/allinone/data/preview/
+open "http://127.0.0.1:8094<preview_url>"
+```
+
+预期：PDF 正常渲染，流式接口对 Range 请求返回 206；不带 sign 直接访问预览页返回 403。
+完整验收清单（含失败链路与检查点）见 [deployment/allinone/README.md](deployment/allinone/README.md)。
+
 ## 本地开发
 
 ```bash
