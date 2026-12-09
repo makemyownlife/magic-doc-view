@@ -12,8 +12,9 @@ interface TaskData {
   error_msg?: string
 }
 
-// gateway 地址：dev 下直连（跨域，依赖 gateway CORS 放开，见 .env.development）；
-// 生产下首页由 gateway 静态托管，同源，VITE_API_BASE 留空即用相对路径（.env.production）
+// gateway 地址前缀：默认留空（同源相对路径）——
+// dev 下由 vite proxy 转发到 gateway，整条链路留在 5173；生产下本页由 gateway 托管天然同源。
+// 仅当想让页面跨域直连 gateway 时才设置（.env.development 里 VITE_API_BASE=http://...:8094）
 const API_BASE = import.meta.env.VITE_API_BASE || ''
 
 const inputUrl = ref('')

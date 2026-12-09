@@ -18,6 +18,14 @@ export default defineConfig(({ command }) => ({
       },
     },
   },
-  // 不配 proxy：页面通过 .env.* 的 VITE_API_BASE 直连 gateway（跨域，gateway CORS 已放开），
-  // 与 douyin-assistant/douyin-agent 的前后端交互方式一致
+  server: {
+    proxy: {
+      // dev 下整条链路都留在 vite:5173 同源（首页建任务、预览页跳转都不离开本源），
+      // 由代理转发给 allinone 的 gateway；8094 入口仅在 allinone 一体化部署时直接使用。
+      // dev base 为 /，vite 自身模块在 /src、/@ 下，/api /preview /static 可安全代理
+      '/api': 'http://127.0.0.1:8094',
+      '/preview': 'http://127.0.0.1:8094',
+      '/static': 'http://127.0.0.1:8094',
+    },
+  },
 }))

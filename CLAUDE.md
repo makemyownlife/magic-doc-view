@@ -25,7 +25,7 @@
 - **前端**：源码在 [view/](view/)（Vue 3 + Vite MPA 双入口，pdf.js 本地打包）；`./view/build.sh` 构建并拷入 `gateway/static/`。两个页面：
   - **首页** `index.html`（gateway `/` 路由，`HOME_TEMPLATE_PATH` 可覆盖）：`?url=<文件地址>` 一站式预览——前端建任务 → 轮询 → 跳转签发的 `/preview` 地址；无 `?url=` 时展示输入框
   - **预览页** `preview.html`（gateway `/preview/{task_id}` 渲染）：`{{STREAM_URL}}` 为占位符，`PREVIEW_TEMPLATE_PATH` 可覆盖路径
-  - 分离调试：`cd view && npm run dev`（vite:5173），页面经 `VITE_API_BASE`（[.env.development](view/.env.development)，默认 `http://127.0.0.1:8094`）**直连** gateway，无 vite 代理（依赖 gateway CORS 放开，与 `../douyin-assistant/` 的 douyin-agent 同模式）；生产 `.env.production` 留空即同源相对路径；allinone 镜像由 view-builder 阶段烤入产物（gateway 单独镜像不含前端）
+  - 分离调试：`cd view && npm run dev`（vite:5173），整条链路留在 5173 同源——`/api`、`/preview`、`/static` 由 vite proxy 转发到 allinone 的 gateway `127.0.0.1:8094`（预览页跳转不离开 5173）；`VITE_API_BASE` 默认留空，设为 gateway 地址可切换为页面直连模式；生产（allinone）下 8094 同源托管；allinone 镜像由 view-builder 阶段烤入产物（gateway 单独镜像不含前端）
 
 ## 本地开发速查
 

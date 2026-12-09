@@ -58,7 +58,7 @@ cd worker && pip install -r requirements.txt && python main.py
 # view 前端（分离调试：vite dev + allinone 的 gateway:8094）
 cd view && npm install
 npm run dev                      # 首页 http://localhost:5173/?url=<文件地址>
-                                 # 页面经 VITE_API_BASE（.env.development）直连 gateway，无代理
+                                 # /api /preview /static 由 vite proxy 转发到 gateway:8094，链路全程留在 5173
 ./build.sh                       # 构建产物拷入 gateway/static/（/ 与 /preview 依赖它）
 ```
 
