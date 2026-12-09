@@ -30,11 +30,19 @@ const busy = ref(false)
 onMounted(() => {
   const url = new URLSearchParams(window.location.search).get('url')
   if (url) {
-    startPreview(url)
+    startPreview(url, true)
   }
 })
 
-async function startPreview(rawUrl: string) {
+// 跳 gateway 的插画错误页（/static/error.html 从 ?code=&msg= 读文案）。
+// dev 下 /static 由 vite 代理到 gateway，两套环境同样可用
+function gotoErrorPage(code: number | string, msg: string) {
+  location.replace(`/static/error.html?code=${code}&msg=${encodeURIComponent(msg)}`)
+}
+
+// auto=true：来自地址栏 ?url= 的一站式流程，失败跳错误页（外部嵌入场景无输入框可回）；
+// auto=false：手动输入框模式，行内报错便于修改重试
+async function startPreview(rawUrl: string, auto: boolean) {
   const fileUrl = rawUrl.trim()
   if (!fileUrl) {
     errorMsg.value = '请提供文件地址（地址栏 ?url= 或下方输入框）'
@@ -61,7 +69,12 @@ async function startPreview(rawUrl: string) {
     statusText.value = '转码完成，跳转预览页…'
     location.replace(previewTarget(previewUrl))
   } catch (e) {
-    errorMsg.value = e instanceof Error && e.message ? e.message : String(e)
+    const msg = e instanceof Error && e.message ? e.message : String(e)
+    if (auto) {
+      gotoErrorPage(400, msg)
+      return
+    }
+    errorMsg.value = msg
     statusText.value = ''
     busy.value = false
   }
@@ -109,7 +122,7 @@ async function pollTask(taskId: string): Promise<string> {
   <div class="home">
     <h1>文档预览服务</h1>
     <p class="hint">输入文件地址开始预览（也可通过地址栏 ?url= 直接传入）。文件地址需能被转码 worker 访问。</p>
-    <form class="input-row" @submit.prevent="startPreview(inputUrl)">
+    <form class="input-row" @submit.prevent="startPreview(inputUrl, false)">
       <input
         v-model="inputUrl"
         type="text"
