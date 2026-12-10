@@ -325,6 +325,10 @@ pub struct Doc {
     /// 允许的源文件扩展名（小写，无点）
     #[serde(default = "default_doc_allow_exts")]
     pub allow_exts: Vec<String>,
+    /// PDF 直通模式：proxy（默认，gateway 流式反代源 URL）| redirect（302 跳源 URL）|
+    /// off（PDF 也走正常转码队列）。直通开启时 PDF 任务不入队，创建即 success
+    #[serde(default = "default_doc_pdf_passthrough")]
+    pub pdf_passthrough: String,
     /// 预览地址签发配置
     #[serde(default)]
     pub preview: DocPreview,
@@ -342,6 +346,7 @@ impl Default for Doc {
             transcode_queue: default_doc_transcode_queue(),
             output_dir: default_doc_output_dir(),
             allow_exts: default_doc_allow_exts(),
+            pdf_passthrough: default_doc_pdf_passthrough(),
             preview: DocPreview::default(),
             task_status: DocTaskStatus::default(),
             reuse: DocReuse::default(),
@@ -362,6 +367,11 @@ fn default_doc_allow_exts() -> Vec<String> {
         .iter()
         .map(|s| s.to_string())
         .collect()
+}
+
+fn default_doc_pdf_passthrough() -> String {
+    // proxy：gateway 反代源 URL，浏览器只见本服务地址，源站无需 CORS（redirect 模式必需）
+    "proxy".to_string()
 }
 
 /// 预览地址签名配置

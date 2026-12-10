@@ -41,6 +41,8 @@ uuid = { version = "1", features = ["v4"] }
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 # URL 解析与 SSRF 校验（url_validator）
 url = "2"
+# PDF 直通反代：流式回源（rustls 与 sea-orm 的 rustls 运行时对齐；stream 供 Body::from_stream）
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "stream"] }
 # 预览地址 HMAC-SHA256 签名
 hmac = "0.12"
 sha2 = "0.10"

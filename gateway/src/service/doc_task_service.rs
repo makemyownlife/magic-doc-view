@@ -120,7 +120,32 @@ impl DocTaskService {
             .await
             .map_err(|e| (ErrorCodeConstants::INTERNAL_SERVER_ERROR.code, format!("任务入库失败: {e}")))?;
 
-        // 4. 入队（payload 契约：改动需同步 worker/domain/task.py）
+        // 4. PDF 直通：不入转码队列，创建即 success（无产物，files 接口按
+        //    pdf_passthrough 模式反代/302 回源）。see config.doc.pdf_passthrough
+        if self.doc.pdf_passthrough != "off" && checked.file_ext == "pdf" {
+            if let Err(e) = self
+                .repo
+                .update_status(&task_id, doc_task::status::SUCCESS, "", "", &now)
+                .await
+            {
+                let msg = format!("PDF 直通任务状态回写失败: {e}");
+                log::error!("task_id={task_id} {msg}");
+                return Err((ErrorCodeConstants::INTERNAL_SERVER_ERROR.code, msg));
+            }
+            log::info!("PDF 直通任务创建即成功: task_id={} url_sha256={}", task_id, sha);
+            let preview_url = Some(preview_sign_service::issue_preview_url(
+                &self.doc.preview.sign_secret,
+                &task_id,
+                self.doc.preview.url_ttl_secs,
+            ));
+            return Ok(CreateTaskData {
+                task_id,
+                status: doc_task::status::SUCCESS.to_string(),
+                preview_url,
+            });
+        }
+
+        // 5. 入队（payload 契约：改动需同步 worker/domain/task.py）
         let payload = serde_json::json!({
             "task_id": task_id,
             "source_url": source_url,
@@ -176,6 +201,22 @@ impl DocTaskService {
         })
     }
 
+    /// 取任务行 + 产物路径（流式下发用）：产物缺失时路径为 None，
+    /// 由调用方按 PDF 直通模式回源或返回 404
+    pub async fn task_with_artifact(
+        &self,
+        task_id: &str,
+    ) -> anyhow::Result<Option<(doc_task::Model, Option<PathBuf>)>> {
+        let model = self.repo.get_by_task_id(task_id).await?;
+        Ok(match model {
+            Some(m) => {
+                let artifact = self.resolve_artifact(&m).await;
+                Some((m, artifact))
+            }
+            None => None,
+        })
+    }
+
     /// 非终态任务读 worker 写的 Redis 实时状态，终态则惰性回写 DB（best-effort）
     ///
     /// Redis 不可用/无记录时静默保持 DB 值。查询接口与复用查找共用——存在
@@ -227,7 +268,7 @@ impl DocTaskService {
         }
 
         let preview_url = if model.status == doc_task::status::SUCCESS
-            && !model.preview_path.is_empty()
+            && (!model.preview_path.is_empty() || is_pdf_passthrough(model))
         {
             Some(preview_sign_service::issue_preview_url(
                 &self.doc.preview.sign_secret,
@@ -258,7 +299,8 @@ impl DocTaskService {
             let model = self.sync_terminal_from_worker(model).await;
             match model.status.as_str() {
                 doc_task::status::SUCCESS => {
-                    if self.resolve_artifact(&model).await.is_some() {
+                    // PDF 直通任务无盘上产物，success 即可复用（回源方式见 files 接口）
+                    if self.resolve_artifact(&model).await.is_some() || is_pdf_passthrough(&model) {
                         return Ok(Some(model));
                     }
                 }
@@ -284,6 +326,12 @@ impl DocTaskService {
         }
         None
     }
+}
+
+/// PDF 直通任务判定：success 且源文件是 pdf（无盘上产物，由 files 接口回源）。
+/// 注意 docx 等转码型任务永远不命中——它们 success 必有产物
+pub fn is_pdf_passthrough(model: &doc_task::Model) -> bool {
+    model.status == doc_task::status::SUCCESS && model.file_ext.eq_ignore_ascii_case("pdf")
 }
 
 /// 源文件 URL 的 SHA-256（小写 hex）：转码结果复用的键、产物文件名
@@ -359,6 +407,32 @@ mod tests {
         let sha = url_sha256("https://javayong.cn/pics/1.pptx");
         assert_eq!(sha.len(), 64);
         assert!(sha.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')));
+    }
+
+    #[test]
+    fn test_is_pdf_passthrough() {
+        let mk = |status: &str, ext: &str| doc_task::Model {
+            id: 1,
+            task_id: "t-1".into(),
+            source_url: "https://example.com/a.pdf".into(),
+            file_name: "a.pdf".into(),
+            file_ext: ext.into(),
+            status: status.into(),
+            preview_path: String::new(),
+            error_msg: String::new(),
+            created_at: String::new(),
+            updated_at: String::new(),
+            url_sha256: String::new(),
+        };
+        // PDF + success → 直通
+        assert!(is_pdf_passthrough(&mk("success", "pdf")));
+        // 扩展名大小写不敏感
+        assert!(is_pdf_passthrough(&mk("success", "PDF")));
+        // 非 pdf（转码型）success 必有产物，绝不命中直通
+        assert!(!is_pdf_passthrough(&mk("success", "docx")));
+        // 非 success 不命中
+        assert!(!is_pdf_passthrough(&mk("pending", "pdf")));
+        assert!(!is_pdf_passthrough(&mk("failed", "pdf")));
     }
 
     #[test]

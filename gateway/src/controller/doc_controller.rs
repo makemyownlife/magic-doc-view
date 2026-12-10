@@ -237,8 +237,8 @@ pub async fn download_file(
     // 按任务解析产物路径：url_sha256 命名优先，缺失回退 {task_id}.pdf（历史任务）。
     // 文件名由 gateway 侧列推导（url_sha256/task_id），不采信外部输入拼接路径
     let service = make_service(&state);
-    let path = match service.artifact_path(&task_id).await {
-        Ok(Some(p)) => p,
+    let (model, artifact) = match service.task_with_artifact(&task_id).await {
+        Ok(Some(pair)) => pair,
         Ok(None) => {
             return error_response(
                 StatusCode::NOT_FOUND,
@@ -255,7 +255,30 @@ pub async fn download_file(
             );
         }
     };
-    let bytes = match tokio::fs::read(&path).await {
+
+    // 产物缺失时：PDF 直通任务按 pdf_passthrough 模式回源（proxy 反代 / redirect 302）；
+    // 其余情况（转码型任务无产物 / 直通任务非 success）一律 404
+    let artifact = match artifact {
+        Some(p) => p,
+        None => {
+            if crate::service::doc_task_service::is_pdf_passthrough(&model) {
+                return match state.doc_config.pdf_passthrough.as_str() {
+                    "redirect" => {
+                        log::info!("task_id={task_id} PDF 直通 302 跳源");
+                        axum::response::Redirect::temporary(&model.source_url).into_response()
+                    }
+                    // proxy（默认）与未知值一律反代：源站无需 CORS，源地址不暴露
+                    _ => proxy_source(&model.source_url, &headers).await,
+                };
+            }
+            return error_response(
+                StatusCode::NOT_FOUND,
+                doc_err::DOC_NOT_FOUND.code,
+                doc_err::DOC_NOT_FOUND.msg,
+            );
+        }
+    };
+    let bytes = match tokio::fs::read(&artifact).await {
         Ok(b) => b,
         Err(_) => {
             return error_response(
@@ -309,6 +332,70 @@ pub async fn download_file(
         Body::from(bytes),
     )
         .into_response()
+}
+
+// ========== PDF 直通反代 ==========
+
+/// PDF 直通反代：流式回源拉取源 URL 并转发给浏览器（边拉边吐，不落盘）。
+/// 转发 Range 头（pdf.js 翻页按需拉字节段），透传与下发相关的响应头；
+/// 源 URL 建任务时已过 SSRF 校验，此处不重复校验。
+async fn proxy_source(source_url: &str, headers: &HeaderMap) -> Response {
+    static CLIENT: std::sync::OnceLock<reqwest::Client> = std::sync::OnceLock::new();
+    let client = CLIENT.get_or_init(|| {
+        reqwest::Client::builder()
+            // 只设连接超时，不设总超时：1GB 级源文件整体下拖时间不可预估，
+            // 总超时会在大文件传输中途掐断连接
+            .connect_timeout(std::time::Duration::from_secs(10))
+            .redirect(reqwest::redirect::Policy::limited(5))
+            .build()
+            .expect("reqwest client 构建失败")
+    });
+
+    let mut req = client.get(source_url);
+    if let Some(range) = headers.get(header::RANGE).and_then(|v| v.to_str().ok()) {
+        req = req.header(header::RANGE.as_str(), range);
+    }
+
+    let upstream = match req.send().await {
+        Ok(r) => r,
+        Err(e) => {
+            log::error!("PDF 直通反代回源失败 url={source_url} err={e}");
+            return error_response(
+                StatusCode::BAD_GATEWAY,
+                doc_err::DOC_TRANSCODE_FAILED.code,
+                "源文件拉取失败，请稍后重试",
+            );
+        }
+    };
+
+    let status = StatusCode::from_u16(upstream.status().as_u16())
+        .unwrap_or(StatusCode::BAD_GATEWAY);
+    let mut resp = Response::builder().status(status);
+    // 透传 Range 语义相关头 + 缓存校验头（pdf.js 依赖 Content-Length/Content-Range）
+    for name in [
+        header::CONTENT_TYPE,
+        header::CONTENT_LENGTH,
+        header::ACCEPT_RANGES,
+        header::HeaderName::from_static("content-range"),
+        header::ETAG,
+        header::LAST_MODIFIED,
+    ] {
+        if let Some(v) = upstream.headers().get(&name) {
+            resp = resp.header(&name, v);
+        }
+    }
+
+    match resp.body(Body::from_stream(upstream.bytes_stream())) {
+        Ok(body) => body.into_response(),
+        Err(e) => {
+            log::error!("PDF 直通反代响应体构建失败 err={e}");
+            error_response(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                ErrorCodeConstants::INTERNAL_SERVER_ERROR.code,
+                ErrorCodeConstants::INTERNAL_SERVER_ERROR.msg,
+            )
+        }
+    }
 }
 
 // ========== 内部工具 ==========
