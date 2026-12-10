@@ -39,7 +39,6 @@ function openPreviewDemo() {
     <nav class="nav">
       <a class="brand" href="#hero">magic-<span>doc-view</span></a>
       <div class="nav-links">
-        <a href="#demo">在线演示</a>
         <a :href="REPO_URL" target="_blank" rel="noopener">GitHub</a>
       </div>
     </nav>
@@ -62,9 +61,9 @@ function openPreviewDemo() {
 
     <!-- ========== Demo Lab ========== -->
     <section id="demo" class="section section-alt demo-section">
-      <h2>在线演示</h2>
-
       <div class="demo-card">
+        <h2 class="demo-title">在线演示</h2>
+
         <form class="input-row" @submit.prevent="openPreviewDemo">
           <input
             v-model="inputUrl"
@@ -139,21 +138,30 @@ body { margin: 0; background: #f5f6f8; font-family: system-ui, -apple-system, sa
 .section { padding: 72px 5vw; max-width: 1000px; margin: 0 auto; }
 .section-alt { background: #fff; max-width: none; }
 .section-alt > * { max-width: 1000px; margin-left: auto; margin-right: auto; }
-.section h2 { margin: 0 0 10px; font-size: 26px; text-align: center; }
 
 /* ===== Demo 卡片：表单 + 说明收进一块，视觉上成组 ===== */
-.demo-section { background: #f1f5f9; }
+.demo-section { background: #f4f7fb; }
 .demo-card {
-  max-width: 680px; margin: 30px auto 0; padding: 26px 28px;
-  background: #fff; border: 1px solid #e2e8f0; border-radius: 14px;
-  box-shadow: 0 8px 24px rgba(15, 23, 42, .07);
+  max-width: 680px; margin: 0 auto; padding: 26px 28px;
+  /* 内部用柔和的浅蓝渐变，不用纯白，避免与页面背景对比过硬 */
+  background: linear-gradient(180deg, #fbfdff 0%, #f1f6ff 100%);
+  border: 1px solid #c9d9f2; border-radius: 14px;
+  box-shadow: 0 6px 22px rgba(51, 112, 255, .09);
+}
+/* 标题收进卡片当头部：左侧蓝色竖条 + 标题，与下面内容同属一块 */
+.demo-title {
+  display: flex; align-items: center; gap: 10px;
+  margin: 0 0 18px; font-size: 19px; text-align: left; color: #1f2329;
+}
+.demo-title::before {
+  content: ""; width: 4px; height: 18px; border-radius: 2px; background: #3370ff;
 }
 
 /* ===== Demo 表单 ===== */
 .input-row { display: flex; gap: 10px; }
 .input-row input {
   flex: 1; padding: 12px 14px; font-size: 14px;
-  border: 1px solid #d4d7de; border-radius: 8px; outline: none;
+  background: #fff; border: 1px solid #d3deef; border-radius: 8px; outline: none;
 }
 .input-row input:focus { border-color: #3370ff; box-shadow: 0 0 0 3px rgba(51, 112, 255, .12); }
 .input-row button {
@@ -164,17 +172,17 @@ body { margin: 0; background: #f5f6f8; font-family: system-ui, -apple-system, sa
 /* 说明条目：逐条列出，避免长段落居中排版把词拆行 */
 .demo-notes {
   margin: 20px 0 0; padding: 16px 0 0; list-style: none;
-  border-top: 1px solid #eef1f5;
-  color: #94a3b8; font-size: 13px; line-height: 1.8; text-align: left;
+  border-top: 1px solid #dfe8f6;
+  color: #6b7c93; font-size: 13px; line-height: 1.8; text-align: left;
 }
 .demo-notes li { position: relative; padding-left: 16px; margin-bottom: 4px; }
 .demo-notes li::before {
   content: ""; position: absolute; left: 2px; top: 9px;
-  width: 5px; height: 5px; border-radius: 50%; background: #c3d7fe;
+  width: 5px; height: 5px; border-radius: 50%; background: #a9c6ff;
 }
-.demo-notes strong { color: #334155; font-weight: 600; }
+.demo-notes strong { color: #3b4a61; font-weight: 600; }
 .demo-notes code {
-  padding: 1px 6px; background: #eef1f5; border-radius: 4px; font-size: 12px;
+  padding: 1px 6px; background: #e6eefb; color: #4b5d78; border-radius: 4px; font-size: 12px;
   /* 长 URL 串允许断行，避免窄屏把页面撑出横向滚动条 */
   overflow-wrap: anywhere;
 }
