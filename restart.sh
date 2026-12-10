@@ -31,25 +31,52 @@ usage() {
   echo "  ./restart.sh stop          # 只停止，不重启"
 }
 
-# 按端口停止服务：先 SIGTERM，1s 后仍存活则 SIGKILL
-stop_by_port() {
-  local name="$1" port="$2" pids
-  pids="$(lsof -tiTCP:"$port" -sTCP:LISTEN 2>/dev/null | sort -u)"
-  if [ -n "$pids" ]; then
-    log "停止 $name (端口 $port, PID: $(echo "$pids" | tr '\n' ' '))"
-    kill $pids 2>/dev/null
-    sleep 1
-    pids="$(lsof -tiTCP:"$port" -sTCP:LISTEN 2>/dev/null | sort -u)"
-    [ -n "$pids" ] && kill -9 $pids 2>/dev/null
-  else
-    log "$name 未在运行 (端口 $port)"
-  fi
+# 判断进程是否为本脚本管理的本地 gateway（cargo run 的编译产物）
+is_local_gateway() {
+  ps -p "$1" -o command= 2>/dev/null | grep -q "target/debug/gateway"
 }
 
+# 停止本地 gateway：只杀本项目的 gateway 进程。
+# 端口被其他进程占用时（如 allinone 容器的 Docker 端口转发，其宿主侧是
+# com.docker.backend）绝不按端口一律杀——误杀它会把 Docker daemon 带崩。
 stop_service() {
-  stop_by_port "gateway" "$GATEWAY_PORT"
+  local port="$GATEWAY_PORT" pids pid mine="" foreign=""
+  pids="$(lsof -tiTCP:"$port" -sTCP:LISTEN 2>/dev/null | sort -u)"
+  for pid in $pids; do
+    if is_local_gateway "$pid"; then
+      mine="$mine $pid"
+    else
+      foreign="$foreign $pid"
+    fi
+  done
+  if [ -n "$mine" ]; then
+    log "停止 gateway (端口 $port, PID:$mine)"
+    kill $mine 2>/dev/null
+    sleep 1
+    for pid in $mine; do
+      kill -0 "$pid" 2>/dev/null && kill -9 "$pid" 2>/dev/null
+    done
+  elif [ -z "$foreign" ]; then
+    log "gateway 未在运行 (端口 $port)"
+  fi
+  [ -n "$foreign" ] && log "⚠️ 端口 $port 另有其他进程占用 (PID:${foreign}，疑似 allinone 容器的端口转发)，不动它"
   # 兜底清理 gateway 二进制进程（cargo run 父进程会随子进程退出）
   pkill -f "target/debug/gateway" 2>/dev/null
+  return 0
+}
+
+# 启动前预检：端口若被非本地 gateway 的进程占用，启动必然 bind 失败，直接给出指引
+ensure_port_startable() {
+  local pids pid foreign=""
+  pids="$(lsof -tiTCP:"$GATEWAY_PORT" -sTCP:LISTEN 2>/dev/null | sort -u)"
+  for pid in $pids; do
+    is_local_gateway "$pid" || foreign="$foreign $pid"
+  done
+  if [ -n "$foreign" ]; then
+    log "❌ 端口 $GATEWAY_PORT 被其他进程占用 (PID:${foreign})，本地 gateway 无法启动"
+    log "   多半是 allinone 容器在用 8094：docker stop doc-view-allinone 后重试，或直接走容器调试"
+    exit 1
+  fi
 }
 
 start_service() {
@@ -106,6 +133,7 @@ case "$MODE" in
     ;;
   restart)
     stop_service
+    ensure_port_startable
     start_service
     # 健康检查放后台跑，不阻塞日志跟踪（gateway 改动后需 cargo 编译，放宽超时）
     wait_http "gateway" "$GATEWAY_PORT" 90 &
