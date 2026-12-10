@@ -118,7 +118,8 @@ pub mod ErrorCodeConstants {
     pub const PAYLOAD_TOO_LARGE: ErrorCode = ErrorCode::new(413, "请求体过大");
     /// 请求失败，请稍后重试
     pub const LOCKED: ErrorCode = ErrorCode::new(423, "请求失败，请稍后重试");
-    /// 请求过于频繁，请稍后重试
+    /// 请求过于频繁，请稍后重试（随 upload 并发限流一起暂未启用）
+    #[allow(dead_code)]
     pub const TOO_MANY_REQUESTS: ErrorCode = ErrorCode::new(429, "请求过于频繁，请稍后重试");
 
     // ========== 服务端错误段 ==========

@@ -1,7 +1,7 @@
 //! 文档预览相关接口
 //!
 //! - GET  /                     首页（?url= 一站式预览入口，前端驱动建任务+轮询）
-//! - POST /api/doc/tasks        创建转码任务（限流 upload 场景；同 URL 命中复用时附带 preview_url）
+//! - POST /api/doc/tasks        创建转码任务（同 URL 命中复用时附带 preview_url；upload 并发限流暂不启用）
 //! - GET  /api/doc/tasks/{id}   查询任务状态（success 时返回签发的预览地址）
 //! - GET  /preview/{id}         预览页（验签 → 原样返回 view 构建的 Vue 预览页，页面自行拼流式地址）
 //! - GET  /api/doc/files/{id}   PDF 流式下发（验签 → 按任务解析产物路径，支持 Range）
@@ -9,12 +9,11 @@
 use axum::{
     Json,
     body::Body,
-    extract::{ConnectInfo, Query, State},
+    extract::{Query, State},
     http::{HeaderMap, StatusCode, header},
     response::{Html, IntoResponse, Response},
 };
 use std::collections::HashMap;
-use std::net::SocketAddr;
 use std::sync::Arc;
 
 use crate::core::db_component::AppState;
@@ -95,31 +94,12 @@ fn svc_error_response(code: i32, msg: String) -> Response {
 
 pub async fn create_task(
     State(state): State<AppState>,
-    ConnectInfo(addr): ConnectInfo<SocketAddr>,
     body: Result<Json<CreateTaskRequest>, axum::extract::rejection::JsonRejection>,
 ) -> Response {
     let service = make_service(&state);
 
-    // 限流：并发计数器语义，acquire/release 必须成对（所有失败分支都要 release）
-    let user_id = addr.ip().to_string();
-    match state.rate_limiter.try_acquire("upload", &user_id).await {
-        Ok(true) => {}
-        Ok(false) => {
-            return error_response(
-                StatusCode::TOO_MANY_REQUESTS,
-                ErrorCodeConstants::TOO_MANY_REQUESTS.code,
-                ErrorCodeConstants::TOO_MANY_REQUESTS.msg,
-            );
-        }
-        Err(e) => {
-            log::error!("限流组件异常: {e}");
-            return error_response(
-                StatusCode::INTERNAL_SERVER_ERROR,
-                ErrorCodeConstants::INTERNAL_SERVER_ERROR.code,
-                ErrorCodeConstants::INTERNAL_SERVER_ERROR.msg,
-            );
-        }
-    }
+    // upload 场景并发限流暂不启用（本接口是建任务而非文件上传，按 IP 限并发 1 误伤正常调用）；
+    // 需要时接回 rate_limiter.try_acquire("upload", ip) / release 成对调用即可。
 
     let result = match body {
         Err(rej) => Err((
@@ -137,10 +117,6 @@ pub async fn create_task(
                 .await
         }
     };
-
-    if let Err(e) = state.rate_limiter.release("upload", &user_id).await {
-        log::error!("限流计数释放失败: {e}");
-    }
 
     match result {
         Ok(data) => Json(CommonResult::success(data)).into_response(),

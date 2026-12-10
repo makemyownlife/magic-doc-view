@@ -48,6 +48,8 @@ impl DbComponent {
 pub struct AppState {
     pub redis: Arc<crate::core::redis_component::RedisClient>,
     pub db: Arc<DatabaseConnection>,
+    /// 并发限流组件（upload 场景暂未挂接口，留给真实文件上传场景使用）
+    #[allow(dead_code)]
     pub rate_limiter: Arc<crate::core::rate_limit_component::RateLimiterComponent>,
     /// 文档预览业务配置（队列名/产物目录/签名密钥等）
     pub doc_config: Arc<crate::core::config_component::Doc>,
