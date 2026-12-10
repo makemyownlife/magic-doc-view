@@ -109,7 +109,6 @@ function openPreviewDemo() {
 
     <!-- ========== 能力地图 ========== -->
     <section id="features" class="section">
-      <p class="sec-kicker">能力地图</p>
       <h2 class="sec-title">为业务系统准备的预览基建</h2>
       <div class="feature-grid">
         <article v-for="f in FEATURES" :key="f.title" class="feature-card">
@@ -139,7 +138,6 @@ function openPreviewDemo() {
 
     <!-- ========== 三步接入 ========== -->
     <section id="how" class="section section-alt">
-      <p class="sec-kicker">如何接入</p>
       <h2 class="sec-title">三步拿到一个带签名的预览地址</h2>
       <div class="step-row">
         <div v-for="(s, i) in STEPS" :key="s.title" class="step">
@@ -275,7 +273,6 @@ body { margin: 0; background: #f5f6f8; font-family: system-ui, -apple-system, sa
 .section-alt > * { max-width: 1000px; margin-left: auto; margin-right: auto; }
 
 /* 分节标题：小蓝标 + 大标题，全站统一节奏 */
-.sec-kicker { margin: 0 0 10px; font-size: 12px; font-weight: 600; letter-spacing: 3px; color: #3370ff; text-align: center; }
 .sec-title { margin: 0 0 40px; font-size: 26px; text-align: center; color: #1f2329; }
 
 /* ===== 能力地图：2×2 特性卡 ===== */
