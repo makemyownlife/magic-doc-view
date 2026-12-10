@@ -38,6 +38,7 @@ build/
 ### Mac OS ###
 .DS_Store
 .dev-logs/
+.dev-assets/
 
 # 参考学习项目收纳区（按需获取，不参与版本控制与业务代码，来源清单见 references/README.md）
 references/*
