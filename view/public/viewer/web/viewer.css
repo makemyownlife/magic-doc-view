@@ -5192,7 +5192,3 @@ dialog :link{
   }
 }
 
-/* ===== magic-doc-view 定制（升级 viewer 时需重新追加） =====
- * 隐藏侧栏"文档大纲"入口与工具栏"当前大纲项"按钮，侧栏只保留缩略图 */
-#viewOutline,
-#currentOutlineItem { display: none !important; }

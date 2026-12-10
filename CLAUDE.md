@@ -26,7 +26,7 @@
 - **LibreOffice 转码依赖**：[worker/Dockerfile](worker/Dockerfile)（已内置镜像，含中文字体与中文 locale）
 - **前端**：源码在 [view/](view/)（Vue 3 + Vite MPA 双入口，pdf.js 官方 viewer 本地打包于 `view/public/viewer/`，v4.10.38 与 npm `pdfjs-dist` 同版本）；`./view/build.sh` 构建并拷入 `gateway/static/`。两个页面：
   - **首页** `index.html`（gateway `/` 路由，`HOME_TEMPLATE_PATH` 可覆盖）：产品门面（hero + 能力地图 + Demo + 接入表）；`?url=<文件地址>` 收敛跳转到预览页一站式模式；Demo 按钮 `window.open` 新窗口打开预览页
-  - **预览页** `preview.html`，三种打开方式（[view/src/preview.ts](view/src/preview.ts) 解析，共享 AJAX 客户端 [view/src/utils/preview-api.ts](view/src/utils/preview-api.ts)）：拿到流式地址后**原地内嵌 iframe 加载官方 viewer**（`/viewer/web/viewer.html?file=<流式地址>`，dev；生产 `/static/viewer/web/viewer.html`）——工具栏/缩略图/搜索/文本选择/下载全由 viewer 自带；本地定制：`viewer.css` 尾部隐藏了侧栏"文档大纲"入口（只留缩略图），升级 viewer 后需重新追加：
+  - **预览页** `preview.html`，三种打开方式（[view/src/preview.ts](view/src/preview.ts) 解析，共享 AJAX 客户端 [view/src/utils/preview-api.ts](view/src/utils/preview-api.ts)）：拿到流式地址后**原地内嵌 iframe 加载官方 viewer**（`/viewer/web/viewer.html?file=<流式地址>`，dev；生产 `/static/viewer/web/viewer.html`）——工具栏/缩略图/大纲/搜索/文本选择/下载全由 viewer 自带（大纲入口由文档是否带书签数据自动显隐，原生行为未改动）：
     - **一站式** `preview.html?url=<文件地址>`（生产 `/static/preview.html?url=..`）：页面内 AJAX 建任务→轮询，loading 转圈后内嵌 viewer 渲染，**地址栏不变**——业务系统嵌入的最简方式
     - **验签** `/preview/{task_id}?expires=&sign=`：gateway 验签后**原样返回**（无服务端注入），页面从路径解析参数拼流式地址；dev 下 vite 直接服务本页（`/preview.html?task_id=..`）可热更新；`PREVIEW_TEMPLATE_PATH` 可覆盖路径
   - ⚠️ viewer 有 file origin 同源校验：流式地址与 viewer 页必须同源，**dev 不要设 `VITE_API_BASE` 直连 gateway**（保持 vite proxy 同源）
