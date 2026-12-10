@@ -81,6 +81,12 @@ export async function pollTask(
  * （/api/doc/files/{id}?expires=&sign=）：两个接口用同一签名串，替换路径即可。
  */
 export function previewUrlToStreamUrl(previewUrl: string): string {
-  const u = new URL(previewUrl, window.location.origin)
-  return u.pathname.replace(/\/preview\//, '/api/doc/files/') + '?' + u.searchParams.toString()
+  // previewUrl 是 gateway 视角的路径（/preview/...）：直连模式下相对 gateway 地址解析
+  const u = new URL(previewUrl, API_BASE || window.location.origin)
+  return (
+    API_BASE +
+    u.pathname.replace(/\/preview\//, '/api/doc/files/') +
+    '?' +
+    u.searchParams.toString()
+  )
 }

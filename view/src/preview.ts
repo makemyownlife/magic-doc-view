@@ -8,6 +8,8 @@
  * - signed：?task_id=&expires=&sign=（dev 调试）或生产 gateway /preview/{task_id}
  *           验签后原样返回本页，task_id 从路径解析，签名参数在 query
  */
+import { API_BASE } from './utils/preview-api'
+
 export type PreviewMode = 'stream' | 'onestop' | 'signed'
 
 export interface PreviewContext {
@@ -47,10 +49,11 @@ export function resolvePreviewContext(): PreviewContext {
   const sign = q.get('sign') ?? ''
 
   // 复用与预览页相同的签名串拼流式地址（与 gateway preview_page 原注入逻辑一致）；
-  // 同源相对路径：dev 下由 vite proxy 转发，生产下 gateway 同源托管
+  // 默认同源相对路径：dev 下由 vite proxy 转发，生产下 gateway 同源托管；
+  // 配置了 VITE_API_BASE（页面直连 gateway）时带上该前缀
   const streamUrl =
     taskId && expires && sign
-      ? `/api/doc/files/${taskId}?expires=${expires}&sign=${sign}`
+      ? `${API_BASE}/api/doc/files/${taskId}?expires=${expires}&sign=${sign}`
       : ''
   return { mode: 'signed', taskId, expires, sign, streamUrl, fileUrl: '' }
 }
