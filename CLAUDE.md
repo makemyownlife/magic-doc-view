@@ -47,4 +47,5 @@ cd worker && python main.py   # 启动转码 worker
 ## 约定
 
 - 结构参考兄弟项目 `../douyin-assistant/`（gateway 骨架、deployment 布局、restart/stop.sh 均拷贝自它）
+- git 远端：`origin`=gitee（主仓库），`github`=副仓库（宣传用）；日常 push 到 origin，两边需同步时再 `git push github master`
 - git commit 用中文、Conventional Commits 前缀（feat/chore/fix/doc）
