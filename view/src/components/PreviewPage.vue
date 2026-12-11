@@ -83,6 +83,17 @@ onMounted(async () => {
   let ext = ctx.fileExt
 
   if (ctx.mode === 'onestop') {
+    // 标签页标题带文件名（预览服务-文件名），多文档预览时一眼可辨；
+    // 签名/调试模式拿不到文件信息，保持页面默认标题
+    const rawName = ctx.fileUrl.split('/').pop()?.split('?')[0] || ''
+    if (rawName) {
+      try {
+        const name = decodeURIComponent(rawName)
+        if (name) document.title = `预览服务-${name}`
+      } catch {
+        // 文件名 URL 编码异常时不动标题
+      }
+    }
     // 一站式：AJAX 建任务 → 轮询 → 拿流式地址，全程不碰地址栏；
     // 在途状态不展示文案（排队中/转码中），只给 loading 图标
     try {
