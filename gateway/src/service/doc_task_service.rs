@@ -134,11 +134,8 @@ impl DocTaskService {
                 return Err((ErrorCodeConstants::INTERNAL_SERVER_ERROR.code, msg));
             }
             log::info!("直通任务创建即成功: ext={} task_id={} url_sha256={}", checked.file_ext, task_id, sha);
-            let preview_url = Some(preview_sign_service::issue_preview_url(
-                &self.doc.preview.sign_secret,
-                &task_id,
-                self.doc.preview.url_ttl_secs,
-            ));
+            let preview_url =
+                Some(self.preview_url_with_hint(&task_id, &checked.file_ext));
             return Ok(CreateTaskData {
                 task_id,
                 status: doc_task::status::SUCCESS.to_string(),
@@ -271,20 +268,7 @@ impl DocTaskService {
         let preview_url = if model.status == doc_task::status::SUCCESS
             && (!model.preview_path.is_empty() || is_pdf_passthrough(model))
         {
-            let url = preview_sign_service::issue_preview_url(
-                &self.doc.preview.sign_secret,
-                &model.task_id,
-                self.doc.preview.url_ttl_secs,
-            );
-            // xls/xlsx 产物为 HTML：ext 提示前端走 iframe 直嵌而非 pdf.js viewer；
-            // ofd 直通：ext=ofd 提示前端走 ofd.js 纯前端渲染。
-            // ext 不参与验签（sign 只覆盖 task_id.expires），仅作渲染方式提示；
-            // 实际下发内容仍由 files 接口按盘上产物决定
-            match artifact_ext(&model.file_ext) {
-                "html" => Some(format!("{url}&ext=html")),
-                "ofd" => Some(format!("{url}&ext=ofd")),
-                _ => Some(url),
-            }
+            Some(self.preview_url_with_hint(&model.task_id, &model.file_ext))
         } else {
             None
         };
@@ -366,6 +350,25 @@ pub fn artifact_ext(file_ext: &str) -> &'static str {
         "xls" | "xlsx" | "et" => "html",
         "ofd" => "ofd",
         _ => "pdf",
+    }
+}
+
+impl DocTaskService {
+    /// 签发预览地址并按源类型附带渲染提示（xls/xlsx → &ext=html、ofd → &ext=ofd）。
+    /// 建任务（直通创建即 success）与查询两条路径都必须走这里——漏掉 ext 提示会让
+    /// 前端按 pdf.js 渲染 OFD/HTML，首建任务即渲染失败、复用命中才恢复正常。
+    /// ext 不参与验签（sign 只覆盖 task_id.expires），仅作渲染方式提示
+    fn preview_url_with_hint(&self, task_id: &str, file_ext: &str) -> String {
+        let url = preview_sign_service::issue_preview_url(
+            &self.doc.preview.sign_secret,
+            task_id,
+            self.doc.preview.url_ttl_secs,
+        );
+        match artifact_ext(file_ext) {
+            "html" => format!("{url}&ext=html"),
+            "ofd" => format!("{url}&ext=ofd"),
+            _ => url,
+        }
     }
 }
 
