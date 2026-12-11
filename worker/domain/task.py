@@ -9,7 +9,7 @@ from domain.errors import TaskValidationError
 
 TASK_ID_PATTERN = re.compile(r"^[0-9a-f]{32}$")
 URL_SHA256_PATTERN = re.compile(r"^[0-9a-f]{64}$")
-SUPPORTED_EXTENSIONS = frozenset({"pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "wps", "et", "dps"})
+SUPPORTED_EXTENSIONS = frozenset({"pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "wps", "et", "dps", "ofd"})
 # 转 HTML 的扩展名：Excel 转 PDF 受打印分页影响版式易乱，转 HTML 保合并/颜色/边框/列宽
 HTML_TARGET_EXTENSIONS = frozenset({"xls", "xlsx", "et"})
 
@@ -26,8 +26,10 @@ class TranscodeTask:
 
     @property
     def target_format(self) -> str:
-        """最终产物格式：xls/xlsx/et 转 HTML，其余 Office 转 PDF"""
-        return "html" if self.file_ext in HTML_TARGET_EXTENSIONS else "pdf"
+        """最终产物格式：xls/xlsx/et 转 HTML，ofd 原样直通（.ofd），其余 Office 转 PDF"""
+        if self.file_ext in HTML_TARGET_EXTENSIONS:
+            return "html"
+        return "ofd" if self.file_ext == "ofd" else "pdf"
 
     @property
     def artifact_name(self) -> str:

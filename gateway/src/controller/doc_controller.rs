@@ -532,10 +532,12 @@ fn parse_range(range: &str, total: u64) -> Option<(u64, u64)> {
 }
 
 /// 产物 Content-Type 按盘上实际产物扩展名：html → text/html（LO Calc 导出
-/// 固定 UTF-8 meta），其余（含历史回退 .pdf）→ application/pdf
+/// 固定 UTF-8 meta）、ofd → application/ofd（前端 cnofd 渲染），
+/// 其余（含历史回退 .pdf）→ application/pdf
 fn content_type_for_artifact(path: &std::path::Path) -> &'static str {
     match path.extension().and_then(|e| e.to_str()) {
         Some(ext) if ext.eq_ignore_ascii_case("html") => "text/html; charset=utf-8",
+        Some(ext) if ext.eq_ignore_ascii_case("ofd") => "application/ofd",
         _ => "application/pdf",
     }
 }

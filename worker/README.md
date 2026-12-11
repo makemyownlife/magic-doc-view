@@ -61,6 +61,7 @@ worker/
 | 扩展名 | 处理方式 |
 |--------|----------|
 | pdf | 直通（魔数校验后复制为产物文件名） |
+| ofd | 直通（zip 魔数校验后原样落盘 `.ofd`；前端 cnofd 阅读器渲染，参考 kkFileView。仅队列链路：HTTP 直转不支持 ofd） |
 | xls/xlsx/et | `soffice --headless --convert-to html`（HTML 保合并/颜色/边框/列宽；转 PDF 受打印分页影响版式易乱）。队列链路图片 sidecar 移入 `output_dir/assets/{url_sha256}/` 并把 src 重写为 `/api/doc/asset/{sha}/imgN.png` 外链（gateway 静态下发，sha 即能力令牌不走验签）；HTTP 直转内联为 data URI 保持单文件自包含 |
 | doc/docx/ppt/pptx/wps/dps | `soffice --headless --convert-to pdf`（wps/dps 为金山 WPS 文字/演示，et 为 WPS 表格） |
 | 其他 | 失败（error_code=1000700002 文档格式不支持） |

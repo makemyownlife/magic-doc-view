@@ -120,19 +120,20 @@ impl DocTaskService {
             .await
             .map_err(|e| (ErrorCodeConstants::INTERNAL_SERVER_ERROR.code, format!("任务入库失败: {e}")))?;
 
-        // 4. PDF 直通：不入转码队列，创建即 success（无产物，files 接口按
-        //    pdf_passthrough 模式反代/302 回源）。see config.doc.pdf_passthrough
-        if self.doc.pdf_passthrough != "off" && checked.file_ext == "pdf" {
+        // 4. 直通（PDF/OFD）：不入转码队列，创建即 success（无产物，files 接口按
+        //    pdf_passthrough 模式反代/302 回源；OFD 由前端 ofd.js 纯前端渲染，
+        //    参考 kkFileView）。see config.doc.pdf_passthrough
+        if self.doc.pdf_passthrough != "off" && is_passthrough_ext(&checked.file_ext) {
             if let Err(e) = self
                 .repo
                 .update_status(&task_id, doc_task::status::SUCCESS, "", "", &now)
                 .await
             {
-                let msg = format!("PDF 直通任务状态回写失败: {e}");
+                let msg = format!("直通任务（{ext}）状态回写失败", ext = checked.file_ext);
                 log::error!("task_id={task_id} {msg}");
                 return Err((ErrorCodeConstants::INTERNAL_SERVER_ERROR.code, msg));
             }
-            log::info!("PDF 直通任务创建即成功: task_id={} url_sha256={}", task_id, sha);
+            log::info!("直通任务创建即成功: ext={} task_id={} url_sha256={}", checked.file_ext, task_id, sha);
             let preview_url = Some(preview_sign_service::issue_preview_url(
                 &self.doc.preview.sign_secret,
                 &task_id,
@@ -275,13 +276,14 @@ impl DocTaskService {
                 &model.task_id,
                 self.doc.preview.url_ttl_secs,
             );
-            // xls/xlsx 产物为 HTML：ext 提示前端走 iframe 直嵌而非 pdf.js viewer。
+            // xls/xlsx 产物为 HTML：ext 提示前端走 iframe 直嵌而非 pdf.js viewer；
+            // ofd 直通：ext=ofd 提示前端走 ofd.js 纯前端渲染。
             // ext 不参与验签（sign 只覆盖 task_id.expires），仅作渲染方式提示；
             // 实际下发内容仍由 files 接口按盘上产物决定
-            if artifact_ext(&model.file_ext) == "html" {
-                Some(format!("{url}&ext=html"))
-            } else {
-                Some(url)
+            match artifact_ext(&model.file_ext) {
+                "html" => Some(format!("{url}&ext=html")),
+                "ofd" => Some(format!("{url}&ext=ofd")),
+                _ => Some(url),
             }
         } else {
             None
@@ -339,10 +341,15 @@ impl DocTaskService {
     }
 }
 
-/// PDF 直通任务判定：success 且源文件是 pdf（无盘上产物，由 files 接口回源）。
+/// 直通扩展名：pdf 正常预览、ofd 由前端 ofd.js 渲染（参考 kkFileView），均无需服务端转码
+pub fn is_passthrough_ext(ext: &str) -> bool {
+    matches!(ext.to_ascii_lowercase().as_str(), "pdf" | "ofd")
+}
+
+/// 直通任务判定：success 且源文件是直通扩展名（无盘上产物，由 files 接口回源）。
 /// 注意 docx 等转码型任务永远不命中——它们 success 必有产物
 pub fn is_pdf_passthrough(model: &doc_task::Model) -> bool {
-    model.status == doc_task::status::SUCCESS && model.file_ext.eq_ignore_ascii_case("pdf")
+    model.status == doc_task::status::SUCCESS && is_passthrough_ext(&model.file_ext)
 }
 
 /// 源文件 URL 的 SHA-256（小写 hex）：转码结果复用的键、产物文件名
@@ -353,10 +360,11 @@ pub fn url_sha256(source_url: &str) -> String {
     format!("{:x}", Sha256::digest(source_url.as_bytes()))
 }
 
-/// 产物扩展名：xls/xlsx/et 源转 HTML（worker 同款规则），其余转 PDF
+/// 产物扩展名：xls/xlsx/et 源转 HTML、ofd 原样直通（worker 同款规则），其余转 PDF
 pub fn artifact_ext(file_ext: &str) -> &'static str {
     match file_ext.to_ascii_lowercase().as_str() {
         "xls" | "xlsx" | "et" => "html",
+        "ofd" => "ofd",
         _ => "pdf",
     }
 }
@@ -446,9 +454,11 @@ mod tests {
         };
         // PDF + success → 直通
         assert!(is_pdf_passthrough(&mk("success", "pdf")));
+        // OFD + success → 直通（前端 cnofd 渲染）
+        assert!(is_pdf_passthrough(&mk("success", "ofd")));
         // 扩展名大小写不敏感
         assert!(is_pdf_passthrough(&mk("success", "PDF")));
-        // 非 pdf（转码型）success 必有产物，绝不命中直通
+        // 非 pdf/ofd（转码型）success 必有产物，绝不命中直通
         assert!(!is_pdf_passthrough(&mk("success", "docx")));
         // 非 success 不命中
         assert!(!is_pdf_passthrough(&mk("pending", "pdf")));

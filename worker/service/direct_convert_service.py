@@ -6,6 +6,7 @@
 
 import logging
 import shutil
+import time
 import uuid
 from pathlib import Path
 
@@ -17,6 +18,9 @@ from domain.file_type import detect_type, ext_matches
 from domain.task import SUPPORTED_EXTENSIONS, TranscodeTask
 
 logger = logging.getLogger(__name__)
+
+# HTTP 直转只服务可转码格式：ofd 是直通格式（前端渲染，不产 PDF/HTML），不在此列
+CONVERTIBLE_EXTENSIONS = SUPPORTED_EXTENSIONS - {"ofd"}
 
 
 class DirectConvertService:
@@ -36,12 +40,13 @@ class DirectConvertService:
         返回 ``(output_path, download_name)``；调用方负责在响应发完后删除 output_path。
         """
         file_ext = filename.rsplit(".", 1)[-1].lower().lstrip(".") if "." in filename else ""
-        if file_ext not in SUPPORTED_EXTENSIONS:
+        if file_ext not in CONVERTIBLE_EXTENSIONS:
             raise UnsupportedFormatError(f"文档格式不支持：{file_ext or '<empty>'}")
 
         task_id = uuid.uuid4().hex
         task_dir = (Path(self._config.work_dir) / "http" / task_id).resolve()
         task_dir.mkdir(parents=True, exist_ok=True)
+        started = time.perf_counter()
         try:
             source_path = task_dir / f"{task_id}.{file_ext}"
             source_path.write_bytes(content)
@@ -58,6 +63,7 @@ class DirectConvertService:
                 file_name=filename,
                 file_ext=file_ext,
             )
+            check_started = time.perf_counter()
             converter = self._converter_factory.get(file_ext)
             output_path = converter.convert(
                 ConversionContext(
@@ -67,7 +73,11 @@ class DirectConvertService:
                     output_dir=self._output_dir,
                 )
             )
-            logger.info("HTTP 直转完成: task_id=%s file=%s", task_id, filename)
+            logger.info(
+                "HTTP 直转完成: task_id=%s file=%s (%d bytes) | 直转性能: 总耗时 %.2fs（转换 %.2fs）",
+                task_id, filename, len(content),
+                time.perf_counter() - started, time.perf_counter() - check_started,
+            )
             download_name = f"{filename[: -len(file_ext) - 1] or task_id}{output_path.suffix}"
             return output_path, download_name
         finally:

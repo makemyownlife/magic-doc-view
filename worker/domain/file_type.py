@@ -42,6 +42,8 @@ def ext_matches(ext: str, detected: str) -> bool:
         "wps": {"ole2", "zip"},
         "et": {"ole2", "zip"},
         "dps": {"ole2", "zip"},
+        # OFD（GB/T 33190 版式文档）为 zip 容器（内含 OFD.xml）
+        "ofd": {"zip"},
     }
     expected = mapping.get(ext)
     return expected is not None and detected in expected
