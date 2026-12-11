@@ -18,4 +18,6 @@ class LibreOfficeConverter(BaseConverter):
             task_id=context.task.task_id,
             file_ext=context.task.file_ext,
             output_name=context.task.artifact_name,
+            target_format=context.task.target_format,
+            assets_base_url=context.asset_base_url,
         )

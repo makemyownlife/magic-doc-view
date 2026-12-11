@@ -29,6 +29,17 @@ class TranscodeTaskTest(unittest.TestCase):
         task = TranscodeTask.from_payload(self.payload)
         self.assertEqual(task.url_sha256, "")
         self.assertEqual(task.artifact_name, f"{self.payload['task_id']}.pdf")
+        self.assertEqual(task.target_format, "pdf")
+
+    def test_xlsx_targets_html_artifact(self):
+        # xls/xlsx → HTML 产物（转 PDF 受打印分页影响版式易乱）
+        sha = "84a5c5a8b591df2c66748839653f8995c861fef748c5355ef1b9452eee21a9d6"
+        for ext in ("xls", "xlsx"):
+            task = TranscodeTask.from_payload({**self.payload, "file_ext": ext})
+            self.assertEqual(task.target_format, "html")
+            self.assertEqual(task.artifact_name, f"{self.payload['task_id']}.html")
+        task = TranscodeTask.from_payload({**self.payload, "file_ext": "xlsx", "url_sha256": sha})
+        self.assertEqual(task.artifact_name, f"{sha}.html")
 
     def test_invalid_url_sha256_rejected(self):
         sha = "84a5c5a8b591df2c66748839653f8995c861fef748c5355ef1b9452eee21a9d6"

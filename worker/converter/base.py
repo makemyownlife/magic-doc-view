@@ -13,6 +13,10 @@ class ConversionContext:
     source_path: Path
     task_dir: Path
     output_dir: Path
+    # HTML 产物图片的外链基址（如 "/api/doc/asset"）：非空时 sidecar 图片以静态文件
+    # 外链（{base}/{sha}/imgN.png）而非 base64 内联；留空则内联为 data URI（HTTP 直转
+    # 的单文件下载场景必须自包含）
+    asset_base_url: str = ""
 
 
 class BaseConverter(ABC):

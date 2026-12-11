@@ -270,11 +270,19 @@ impl DocTaskService {
         let preview_url = if model.status == doc_task::status::SUCCESS
             && (!model.preview_path.is_empty() || is_pdf_passthrough(model))
         {
-            Some(preview_sign_service::issue_preview_url(
+            let url = preview_sign_service::issue_preview_url(
                 &self.doc.preview.sign_secret,
                 &model.task_id,
                 self.doc.preview.url_ttl_secs,
-            ))
+            );
+            // xls/xlsx 产物为 HTML：ext 提示前端走 iframe 直嵌而非 pdf.js viewer。
+            // ext 不参与验签（sign 只覆盖 task_id.expires），仅作渲染方式提示；
+            // 实际下发内容仍由 files 接口按盘上产物决定
+            if artifact_ext(&model.file_ext) == "html" {
+                Some(format!("{url}&ext=html"))
+            } else {
+                Some(url)
+            }
         } else {
             None
         };
@@ -318,7 +326,10 @@ impl DocTaskService {
     /// 以及 gateway 已升级、worker 仍按旧命名产出的混部窗口期）。
     async fn resolve_artifact(&self, model: &doc_task::Model) -> Option<PathBuf> {
         let output_dir = std::path::Path::new(&self.doc.output_dir);
-        for name in [artifact_name(&model.task_id, &model.url_sha256), format!("{}.pdf", model.task_id)] {
+        for name in [
+            artifact_name(&model.task_id, &model.url_sha256, &model.file_ext),
+            format!("{}.pdf", model.task_id),
+        ] {
             let path = output_dir.join(name);
             if tokio::fs::metadata(&path).await.map(|m| m.is_file()).unwrap_or(false) {
                 return Some(path);
@@ -342,18 +353,27 @@ pub fn url_sha256(source_url: &str) -> String {
     format!("{:x}", Sha256::digest(source_url.as_bytes()))
 }
 
+/// 产物扩展名：xls/xlsx 源转 HTML（worker 同款规则），其余转 PDF
+pub fn artifact_ext(file_ext: &str) -> &'static str {
+    match file_ext.to_ascii_lowercase().as_str() {
+        "xls" | "xlsx" => "html",
+        _ => "pdf",
+    }
+}
+
 /// 任务产物文件名：URL hash 合法时按 hash 命名（跨任务复用同一份文件），
-/// 否则按 task_id（历史行 / 未写入 hash 的行）
+/// 否则按 task_id（历史行 / 未写入 hash 的行）；扩展名按源文件类型分派
 ///
 /// hash 由 gateway 自己计算入库，这里只做格式把关；不接受 worker 回写的
 /// preview_path 参与路径拼接，避免把可写路径的控制权交给外部输入。
-pub fn artifact_name(task_id: &str, url_sha256: &str) -> String {
+pub fn artifact_name(task_id: &str, url_sha256: &str, file_ext: &str) -> String {
     let is_sha = url_sha256.len() == 64
         && url_sha256.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'));
+    let ext = artifact_ext(file_ext);
     if is_sha {
-        format!("{url_sha256}.pdf")
+        format!("{url_sha256}.{ext}")
     } else {
-        format!("{task_id}.pdf")
+        format!("{task_id}.{ext}")
     }
 }
 
@@ -438,14 +458,18 @@ mod tests {
     #[test]
     fn test_artifact_name() {
         let sha = "84a5c5a8b591df2c66748839653f8995c861fef748c5355ef1b9452eee21a9d6";
-        // 合法 hash → 按 hash 命名（产物跨任务复用）
-        assert_eq!(artifact_name("t-1", sha), format!("{sha}.pdf"));
+        // 合法 hash → 按 hash 命名（产物跨任务复用）；xls/xlsx 源 → .html
+        assert_eq!(artifact_name("t-1", sha, "docx"), format!("{sha}.pdf"));
+        assert_eq!(artifact_name("t-1", sha, "xlsx"), format!("{sha}.html"));
+        assert_eq!(artifact_name("t-1", sha, "XLS"), format!("{sha}.html"));
         // 空 / 历史行 → 按 task_id
-        assert_eq!(artifact_name("t-1", ""), "t-1.pdf");
+        assert_eq!(artifact_name("t-1", "", "docx"), "t-1.pdf");
+        assert_eq!(artifact_name("t-1", "", "xlsx"), "t-1.html");
         // 非法值（大写、63 位、路径穿越、带分隔符）一律回退 task_id，绝不参与路径拼接
-        assert_eq!(artifact_name("t-1", &sha.to_uppercase()), "t-1.pdf");
-        assert_eq!(artifact_name("t-1", &sha[..63]), "t-1.pdf");
-        assert_eq!(artifact_name("t-1", "../x"), "t-1.pdf");
-        assert_eq!(artifact_name("t-1", "a/b%2F..cd"), "t-1.pdf");
+        assert_eq!(artifact_name("t-1", &sha.to_uppercase(), "docx"), "t-1.pdf");
+        assert_eq!(artifact_name("t-1", &sha[..63], "docx"), "t-1.pdf");
+        assert_eq!(artifact_name("t-1", "../x", "docx"), "t-1.pdf");
+        assert_eq!(artifact_name("t-1", "a/b%2F..cd", "docx"), "t-1.pdf");
+        assert_eq!(artifact_name("t-1", "../x", "xlsx"), "t-1.html");
     }
 }

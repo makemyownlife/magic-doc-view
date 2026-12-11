@@ -1,4 +1,4 @@
-"""HTTP 直转编排：本地上传文件 → 校验 → 转 PDF → 返回产物路径。
+"""HTTP 直转编排：本地上传文件 → 校验 → 转 PDF/HTML → 返回产物路径。
 
 与 ``TranscodeTaskService``（队列链路）共用 ``ConverterFactory`` 和 OfficeComponent，
 区别是不经下载、不回写 Redis 状态；产物写到独立目录，由 HTTP 层读完后清理。
@@ -31,9 +31,9 @@ class DirectConvertService:
         return self._config.http.upload_max_mb * 1024 * 1024
 
     def convert(self, filename: str, content: bytes) -> tuple[Path, str]:
-        """把上传的文件转为 PDF。
+        """把上传的文件转为 PDF/HTML（xls/xlsx → HTML，其余 → PDF）。
 
-        返回 ``(pdf_path, download_name)``；调用方负责在响应发完后删除 pdf_path。
+        返回 ``(output_path, download_name)``；调用方负责在响应发完后删除 output_path。
         """
         file_ext = filename.rsplit(".", 1)[-1].lower().lstrip(".") if "." in filename else ""
         if file_ext not in SUPPORTED_EXTENSIONS:
@@ -68,7 +68,7 @@ class DirectConvertService:
                 )
             )
             logger.info("HTTP 直转完成: task_id=%s file=%s", task_id, filename)
-            download_name = f"{filename[: -len(file_ext) - 1] or task_id}.pdf"
+            download_name = f"{filename[: -len(file_ext) - 1] or task_id}{output_path.suffix}"
             return output_path, download_name
         finally:
             shutil.rmtree(task_dir, ignore_errors=True)

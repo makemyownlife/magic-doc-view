@@ -113,6 +113,9 @@ pub fn create_router(app_state: AppState) -> Router {
         // 预览页与流式下发：有各自的资源级验签（expires+sign），不叠加调用方签名
         .route("/preview/{task_id}", get(doc_controller::preview_page))
         .route("/api/doc/files/{task_id}", get(doc_controller::download_file))
+        // HTML 产物图片外链（xls/xlsx 静态资源）：key 为 32/64 位 hex（task_id/url_sha256），
+        // 本身不可猜测、内容为转码衍生物，故不走验签
+        .route("/api/doc/asset/{key}/{filename}", get(doc_controller::get_asset))
         // 文档任务接口（签名认证）
         .merge(doc_protected)
         // 静态文件：/static/<文件> → 进程 cwd 下的 static/<文件>（view 前端构建产物，

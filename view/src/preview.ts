@@ -21,21 +21,24 @@ export interface PreviewContext {
   streamUrl: string
   /** mode=onestop 时的源文件地址，其余模式为空 */
   fileUrl: string
+  /** 产物类型提示（gateway 随 preview_url 附带的 ext 参数）：'html' 走 iframe 直嵌，空走 pdf.js viewer */
+  fileExt: string
 }
 
 export function resolvePreviewContext(): PreviewContext {
   const q = new URLSearchParams(window.location.search)
 
-  // 手动调试兜底：显式给了 ?stream= 就直接用
+  // 手动调试兜底：显式给了 ?stream= 就直接用（ext 可手动指定产物类型）
   const explicit = q.get('stream')
   if (explicit) {
-    return { mode: 'stream', taskId: '', expires: '', sign: '', streamUrl: explicit, fileUrl: '' }
+    const fileExt = q.get('ext') ?? ''
+    return { mode: 'stream', taskId: '', expires: '', sign: '', streamUrl: explicit, fileUrl: '', fileExt }
   }
 
-  // 一站式模式：?url=<文件地址>
+  // 一站式模式：?url=<文件地址>（产物类型由任务响应里的 preview_url 携带，此处未知）
   const fileUrl = q.get('url')
   if (fileUrl) {
-    return { mode: 'onestop', taskId: '', expires: '', sign: '', streamUrl: '', fileUrl }
+    return { mode: 'onestop', taskId: '', expires: '', sign: '', streamUrl: '', fileUrl, fileExt: '' }
   }
 
   // 签名模式
@@ -55,5 +58,7 @@ export function resolvePreviewContext(): PreviewContext {
     taskId && expires && sign
       ? `${API_BASE}/api/doc/files/${taskId}?expires=${expires}&sign=${sign}`
       : ''
-  return { mode: 'signed', taskId, expires, sign, streamUrl, fileUrl: '' }
+  // gateway 签发 preview_url 时对 xls/xlsx 追加 &ext=html（仅渲染提示，不参与验签）
+  const fileExt = q.get('ext') ?? ''
+  return { mode: 'signed', taskId, expires, sign, streamUrl, fileUrl: '', fileExt }
 }

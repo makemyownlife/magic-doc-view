@@ -1,16 +1,18 @@
 <script setup lang="ts">
-// 预览页：pdf.js 官方 viewer 渲染转码产物（viewer 本地打包于 public/viewer/，内网可用）
+// 预览页：pdf.js 官方 viewer 渲染 PDF 产物（viewer 本地打包于 public/viewer/，内网可用）；
+// HTML 产物（xls/xlsx）走 iframe 直嵌流式地址（gateway 按 text/html 下发）
 // 三种打开方式见 preview.ts：
 // - ?url=<文件地址>：一站式 —— 页面自建任务并轮询（AJAX），拿到流式地址后原地内嵌
-//   viewer 渲染，地址栏全程不变（业务系统嵌入 / 首页演示都走这条）
+//   渲染，地址栏全程不变（业务系统嵌入 / 首页演示都走这条）
 // - ?task_id=&expires=&sign= 或生产 /preview/{task_id}：签名模式，直接流式加载
-// - ?stream=<流式地址>：手动调试兜底
+// - ?stream=<流式地址>：手动调试兜底（可配 &ext=html 指定产物类型）
 // 加载编排：loading 覆盖层贯穿全程（建任务/轮询 → viewer 资源 → PDF 下载渲染），
-// 监听 viewer eventBus 的 documentloaded（数据下载完 + 首页渲染完）才淡出亮出内容；
-// iframe 在覆盖层底下提前挂载加载，避免切出来还是白屏
+// PDF 监听 viewer eventBus 的 documentloaded（数据下载完 + 首页渲染完）才淡出亮出内容，
+// HTML 产物 iframe load 即就绪（内联图片随文档加载）；iframe 在覆盖层底下提前挂载加载，
+// 避免切出来还是白屏
 import { onMounted, ref } from 'vue'
 import { resolvePreviewContext } from '../preview'
-import { createTask, pollTask, previewUrlToStreamUrl } from '../utils/preview-api'
+import { createTask, extFromPreviewUrl, pollTask, previewUrlToStreamUrl } from '../utils/preview-api'
 
 // viewer 页地址：dev 下 vite 直接服务 public/viewer/；生产下产物由 gateway /static 托管
 // （iframe 与页面同源，viewer 内部再以 ?file= 加载流式地址）
@@ -24,9 +26,11 @@ const READY_FALLBACK_MS = 15000
 
 const errorMsg = ref('')
 const loading = ref(true)
-/** 就绪后指向 viewer 页（带 file 参数），模板挂载 iframe 开始加载 */
-const viewerSrc = ref('')
-/** iframe 引用：load 后经 contentWindow 挂接 viewer 就绪事件 */
+/** 就绪后指向的 iframe 地址：HTML 产物为流式地址直嵌，其余为 viewer 页（带 file 参数） */
+const frameSrc = ref('')
+/** HTML 产物分支：true 时 iframe load 即就绪（内联图片随文档加载），不走 pdf.js 事件 */
+const isHtml = ref(false)
+/** iframe 引用：load 后经 contentWindow 挂接 viewer 就绪事件（仅 pdf 分支） */
 const frameEl = ref<HTMLIFrameElement>()
 
 function reveal() {
@@ -59,9 +63,20 @@ function hookViewerReady() {
   app.eventBus.on('documentloaded', done)
 }
 
+// iframe load 分支：HTML 产物（含内联 base64 图）随文档加载完成即就绪；
+// PDF 产物仍走 pdf.js viewer 的 documentloaded 事件
+function onFrameLoad() {
+  if (isHtml.value) {
+    reveal()
+    return
+  }
+  hookViewerReady()
+}
+
 onMounted(async () => {
   const ctx = resolvePreviewContext()
   let streamUrl = ctx.streamUrl
+  let ext = ctx.fileExt
 
   if (ctx.mode === 'onestop') {
     // 一站式：AJAX 建任务 → 轮询 → 拿流式地址，全程不碰地址栏；
@@ -70,6 +85,7 @@ onMounted(async () => {
       const created = await createTask(ctx.fileUrl)
       // 命中已完成的转码结果时 createTask 直接带回预览地址，免去轮询等待
       const previewUrl = created.previewUrl ?? (await pollTask(created.taskId))
+      ext = extFromPreviewUrl(previewUrl)
       streamUrl = previewUrlToStreamUrl(previewUrl)
     } catch (e) {
       errorMsg.value = e instanceof Error && e.message ? e.message : String(e)
@@ -83,20 +99,22 @@ onMounted(async () => {
     loading.value = false
     return
   }
+  // HTML 产物（xls/xlsx）：iframe 直接加载流式地址（gateway 按 text/html 下发）；
   // 官方 viewer 要求 file 参数：相对路径按 viewer 页自身位置解析，这里统一给绝对地址
   const abs = new URL(streamUrl, window.location.origin).toString()
-  viewerSrc.value = `${VIEWER_BASE}?file=${encodeURIComponent(abs)}`
+  isHtml.value = ext === 'html'
+  frameSrc.value = isHtml.value ? abs : `${VIEWER_BASE}?file=${encodeURIComponent(abs)}`
 })
 </script>
 
 <template>
   <iframe
-    v-if="viewerSrc"
+    v-if="frameSrc"
     ref="frameEl"
-    :src="viewerSrc"
+    :src="frameSrc"
     class="viewer-frame"
     title="文档预览"
-    @load="hookViewerReady"
+    @load="onFrameLoad"
   />
   <transition name="mdv-fade">
     <div v-if="loading" class="loading"><img class="spinner" :src="LOADING_GIF" alt="" /></div>

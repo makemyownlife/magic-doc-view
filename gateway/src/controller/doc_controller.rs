@@ -265,6 +265,9 @@ pub async fn download_file(
         }
     };
     let total = bytes.len() as u64;
+    // Content-Type 按盘上实际产物扩展名决定：xls/xlsx 产物为 HTML，
+    // 历史 xlsx 行回退的 {task_id}.pdf 仍按 PDF 下发（优雅降级）
+    let content_type = content_type_for_artifact(&artifact);
 
     // Range 支持：单一区间 bytes=a-b（b 可省略），简化实现不处理多区间/后缀区间
     if let Some(range) = headers.get(header::RANGE).and_then(|v| v.to_str().ok()) {
@@ -274,7 +277,7 @@ pub async fn download_file(
             return (
                 StatusCode::PARTIAL_CONTENT,
                 [
-                    (header::CONTENT_TYPE, "application/pdf"),
+                    (header::CONTENT_TYPE, content_type),
                     (header::ACCEPT_RANGES, "bytes"),
                     (header::CONTENT_LENGTH, &(end - start + 1).to_string()),
                     (
@@ -301,13 +304,94 @@ pub async fn download_file(
     (
         StatusCode::OK,
         [
-            (header::CONTENT_TYPE, "application/pdf"),
+            (header::CONTENT_TYPE, content_type),
             (header::ACCEPT_RANGES, "bytes"),
             (header::CONTENT_LENGTH, &total.to_string()),
         ],
         Body::from(bytes),
     )
         .into_response()
+}
+
+// ========== HTML 产物图片外链（xls/xlsx 静态资源） ==========
+
+/// GET /api/doc/asset/{key}/{filename} —— HTML 产物的图片静态下发。
+///
+/// key 为产物键（url_sha256 64 位 hex 或旧命名 task_id 32 位 hex），本身是不可猜测的
+/// 能力令牌，且内容为转码衍生物（非源文件），故不走资源级验签；文件名与扩展名走
+/// 白名单，杜绝路径穿越。worker 转码时已把 src 重写为该路由的绝对路径。
+pub async fn get_asset(
+    State(state): State<AppState>,
+    axum::extract::Path((key, filename)): axum::extract::Path<(String, String)>,
+) -> Response {
+    let Some(relative) = sanitize_asset_path(&key, &filename) else {
+        return error_response(StatusCode::NOT_FOUND, doc_err::DOC_NOT_FOUND.code, doc_err::DOC_NOT_FOUND.msg);
+    };
+    let path = std::path::Path::new(&state.doc_config.output_dir).join(relative);
+    let bytes = match tokio::fs::read(&path).await {
+        Ok(b) => b,
+        Err(_) => {
+            return error_response(StatusCode::NOT_FOUND, doc_err::DOC_NOT_FOUND.code, doc_err::DOC_NOT_FOUND.msg);
+        }
+    };
+    let content_type = image_content_type(&filename);
+    (
+        StatusCode::OK,
+        [
+            (header::CONTENT_TYPE, content_type),
+            // 同 key 同名内容不变（同源文件重复转码产物一致），可长缓存
+            (
+                header::HeaderName::from_static("cache-control"),
+                "public, max-age=86400",
+            ),
+        ],
+        Body::from(bytes),
+    )
+        .into_response()
+}
+
+/// 校验资产路径并返回相对路径：key 必须是 32/64 位小写 hex，filename 必须是带白名单
+/// 扩展名的纯文件名（无目录成分）；非法返回 None
+fn sanitize_asset_path(key: &str, filename: &str) -> Option<std::path::PathBuf> {
+    let is_hex = |s: &str| {
+        (s.len() == 32 || s.len() == 64)
+            && s.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+    };
+    if !is_hex(key) {
+        return None;
+    }
+    // 纯文件名：不允许目录分隔符、".."、空名
+    if filename.is_empty()
+        || filename.contains('/')
+        || filename.contains('\\')
+        || filename.ends_with('.')
+    {
+        return None;
+    }
+    if image_content_type(filename).is_empty() {
+        return None;
+    }
+    Some(std::path::PathBuf::from(format!("assets/{key}/{filename}")))
+}
+
+/// 图片扩展名 → Content-Type；不在白名单返回空串
+fn image_content_type(filename: &str) -> &'static str {
+    let lower = filename.to_ascii_lowercase();
+    if lower.ends_with(".png") {
+        "image/png"
+    } else if lower.ends_with(".jpg") || lower.ends_with(".jpeg") {
+        "image/jpeg"
+    } else if lower.ends_with(".gif") {
+        "image/gif"
+    } else if lower.ends_with(".svg") {
+        "image/svg+xml"
+    } else if lower.ends_with(".bmp") {
+        "image/bmp"
+    } else if lower.ends_with(".webp") {
+        "image/webp"
+    } else {
+        ""
+    }
 }
 
 // ========== PDF 直通反代 ==========
@@ -447,6 +531,15 @@ fn parse_range(range: &str, total: u64) -> Option<(u64, u64)> {
     Some((start, end))
 }
 
+/// 产物 Content-Type 按盘上实际产物扩展名：html → text/html（LO Calc 导出
+/// 固定 UTF-8 meta），其余（含历史回退 .pdf）→ application/pdf
+fn content_type_for_artifact(path: &std::path::Path) -> &'static str {
+    match path.extension().and_then(|e| e.to_str()) {
+        Some(ext) if ext.eq_ignore_ascii_case("html") => "text/html; charset=utf-8",
+        _ => "application/pdf",
+    }
+}
+
 // TaskStatusData 的序列化结构已在 service 层定义，此处引用保持编译期检查
 #[allow(dead_code)]
 fn _assert_serde(_: Arc<TaskStatusData>) {}
@@ -472,5 +565,32 @@ mod tests {
         // 未设置 PREVIEW_TEMPLATE_PATH 时取 cwd 下的 static/preview.html
         let path = preview_template_path();
         assert!(!path.as_os_str().is_empty());
+    }
+
+    #[test]
+    fn test_sanitize_asset_path() {
+        let sha = "84a5c5a8b591df2c66748839653f8995c861fef748c5355ef1b9452eee21a9d6";
+        let task_id = "0123456789abcdef0123456789abcdef";
+        // 合法：sha / task_id 键 + 白名单图片名
+        assert_eq!(
+            sanitize_asset_path(sha, "img1.png"),
+            Some(std::path::PathBuf::from(format!("assets/{sha}/img1.png")))
+        );
+        assert_eq!(
+            sanitize_asset_path(task_id, "x_html_1.jpg").is_some(),
+            true
+        );
+        // 非法 key：长度不对、非 hex、路径穿越
+        assert_eq!(sanitize_asset_path(&sha[..63], "img1.png"), None);
+        assert_eq!(sanitize_asset_path(&sha.to_uppercase(), "img1.png"), None);
+        assert_eq!(sanitize_asset_path("../x", "img1.png"), None);
+        assert_eq!(sanitize_asset_path("", "img1.png"), None);
+        // 非法 filename：目录成分、空名、非白名单扩展名、无扩展名
+        assert_eq!(sanitize_asset_path(sha, "../escape.png"), None);
+        assert_eq!(sanitize_asset_path(sha, "a/b.png"), None);
+        assert_eq!(sanitize_asset_path(sha, "a\\b.png"), None);
+        assert_eq!(sanitize_asset_path(sha, ""), None);
+        assert_eq!(sanitize_asset_path(sha, "img1.html"), None);
+        assert_eq!(sanitize_asset_path(sha, "noext"), None);
     }
 }

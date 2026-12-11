@@ -1,7 +1,8 @@
 """HTTP 直转路由。
 
-响应契约与 gateway 对齐：成功返回 PDF 文件流（``application/pdf``），
-失败返回 ``CommonResult`` JSON（``{"code": ..., "msg": ...}``）。
+响应契约与 gateway 对齐：成功返回产物文件流（PDF 为 ``application/pdf``，
+HTML 为 ``text/html; charset=utf-8``），失败返回 ``CommonResult`` JSON
+（``{"code": ..., "msg": ...}``）。
 """
 
 # 注解延迟求值：本地 3.9 跑测试时 `X | None` 模块级注解不求值
@@ -41,16 +42,23 @@ class ApiError(HTTPException):
 
 @router.post(
     "/convert",
-    summary="上传文档并转为 PDF",
+    summary="上传文档并转为 PDF/HTML",
     description=(
-        "接收 doc/docx/xls/xlsx/ppt/pptx/pdf，同步转为 PDF 后以文件流返回（"
+        "接收 doc/docx/xls/xlsx/ppt/pptx/pdf，同步转换后以文件流返回（"
         "`Content-Disposition: attachment`，可直接下载）。\n\n"
-        "pdf 直通原样返回；Office 文档经 LibreOffice 转换，耗时视文件大小而定。"
+        "pdf 直通原样返回；Office 文档经 LibreOffice 转换（xls/xlsx → HTML，"
+        "其余 → PDF），耗时视文件大小而定。"
         "失败时返回 CommonResult JSON：`{\"code\": 1000700002, \"msg\": \"...\"}`。"
     ),
     response_class=FileResponse,
     responses={
-        200: {"content": {"application/pdf": {}}, "description": "PDF 文件流"},
+        200: {
+            "content": {
+                "application/pdf": {},
+                "text/html": {},
+            },
+            "description": "产物文件流（PDF 或 HTML）",
+        },
         400: {"description": "未提供文件 / 扩展名不受支持 / 魔数校验失败（code=400 或 1000700002）"},
         413: {"description": "文件超过大小上限（code=413）"},
         500: {"description": "LibreOffice 转换失败（code=1000700003 或 500）"},
@@ -69,7 +77,7 @@ async def convert(
         raise ApiError(413, ERROR_PAYLOAD_TOO_LARGE, f"文件超过大小上限 {max_bytes // (1024 * 1024)}MB")
 
     try:
-        pdf_path, download_name = service.convert(file.filename, content)
+        output_path, download_name = service.convert(file.filename, content)
     except UnsupportedFormatError as exc:
         raise ApiError(400, ERROR_FORMAT_UNSUPPORTED, str(exc))
     except FormatMismatchError as exc:
@@ -78,13 +86,14 @@ async def convert(
         logger.exception("HTTP 直转失败: file=%s", file.filename)
         raise ApiError(500, ERROR_TRANSCODE_FAILED, f"文档转码失败：{exc}")
 
+    media_type = "text/html; charset=utf-8" if download_name.endswith(".html") else "application/pdf"
     return FileResponse(
-        pdf_path,
-        media_type="application/pdf",
+        output_path,
+        media_type=media_type,
         filename=download_name,
         # Starlette 要求 BackgroundTask 对象（其 __call__ 为 async）；直接传同步可调用对象
         # 会在响应收尾阶段 await None 抛 TypeError
-        background=BackgroundTask(service.cleanup, pdf_path),
+        background=BackgroundTask(service.cleanup, output_path),
     )
 
 

@@ -34,7 +34,7 @@
 ├── config.yaml             配置（/config 目录挂载）
 ├── logs/                   worker 日志
 └── tmp/                    转码中间产物
-/data/preview/              共享产物目录：worker 写 {url_sha256 或 task_id}.pdf，gateway 读同一个文件
+/data/preview/              共享产物目录：worker 写 {url_sha256 或 task_id}.{pdf|html}（xls/xlsx → html），gateway 读同一个文件
 ```
 
 两个进程各自的 cwd 决定了它们相对路径的解析位置（配置文件、日志目录、静态目录都按 cwd 相对解析），
@@ -49,7 +49,7 @@ gateway 与 worker **不互相发起 HTTP 调用**，只通过两个渠道协作
    - 死信队列 `docview:transcode:dead`：worker 写
    - 状态 `docview:task:{task_id}`：worker 写，gateway 读
 2. **共享产物目录** `/data/preview`
-   - worker 转码后写 `{output_dir}/{url_sha256 或 task_id}.pdf`（同 URL 复用时多任务共享同一份文件）
+   - worker 转码后写 `{output_dir}/{url_sha256 或 task_id}.{pdf|html}`（同 URL 复用时多任务共享同一份文件；扩展名按源类型分派，xls/xlsx → html）
    - gateway 从同一路径读出来，通过 `/api/doc/files/{id}` 流式下发（支持 Range）
 
 > 两份配置里的 `output_dir` 必须指向同一个路径，改一个就要改另一个。
@@ -148,7 +148,7 @@ open "http://127.0.0.1:8094/preview/<task_id>?expires=<expires>&sign=<sign>"
 
 | 检查项 | 预期 |
 |---|---|
-| 产物落盘 | `./data/preview/{url_sha256 或 task_id}.pdf`（宿主机挂载目录，gateway 与 worker 共享；同一 URL 重复建任务命中复用，第二次立刻返回 success + preview_url） |
+| 产物落盘 | `./data/preview/{url_sha256 或 task_id}.{pdf|html}`（宿主机挂载目录，gateway 与 worker 共享；同一 URL 重复建任务命中复用，第二次立刻返回 success + preview_url） |
 | PDF 流式下发 | `curl -H "Range: bytes=0-2047" .../api/doc/files/<task_id>?expires=..&sign=..` 返回 **206** |
 | 签名防护 | 直接访问 `/preview/<task_id>`（不带 sign）返回 403「预览地址缺少签名参数」 |
 | 失败链路 | 把 file_url 换成一个 404 地址重跑：状态回写 `failed`，`error_msg` 带下载失败原因 |

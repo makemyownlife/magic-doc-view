@@ -90,3 +90,10 @@ export function previewUrlToStreamUrl(previewUrl: string): string {
     u.searchParams.toString()
   )
 }
+
+/** 从 preview_url 的查询串取 gateway 附带的产物类型提示（xls/xlsx 为 'html'，其余空）。
+ *  ext 仅是渲染方式提示（iframe 直嵌 vs pdf.js viewer），不参与验签。 */
+export function extFromPreviewUrl(previewUrl: string): string {
+  const u = new URL(previewUrl, API_BASE || window.location.origin)
+  return u.searchParams.get('ext') ?? ''
+}

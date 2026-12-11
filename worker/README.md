@@ -61,13 +61,14 @@ worker/
 | 扩展名 | 处理方式 |
 |--------|----------|
 | pdf | 直通（魔数校验后复制为产物文件名） |
-| doc/docx/xls/xlsx/ppt/pptx | `soffice --headless --convert-to pdf` |
+| xls/xlsx | `soffice --headless --convert-to html`（HTML 保合并/颜色/边框/列宽；转 PDF 受打印分页影响版式易乱）。队列链路图片 sidecar 移入 `output_dir/assets/{url_sha256}/` 并把 src 重写为 `/api/doc/asset/{sha}/imgN.png` 外链（gateway 静态下发，sha 即能力令牌不走验签）；HTTP 直转内联为 data URI 保持单文件自包含 |
+| doc/docx/ppt/pptx | `soffice --headless --convert-to pdf` |
 | 其他 | 失败（error_code=1000700002 文档格式不支持） |
 
 关键细节（结合 kkFileView 经验）：
 
-- 产物命名：payload 带 `url_sha256` 时按 hash 命名（`{output_dir}/{url_sha256}.pdf`，gateway 据此跨任务复用产物）；旧 gateway 的 payload 不带时按 `{task_id}.pdf`
-- 暂存文件与 LibreOffice 中间产物始终按 task_id 命名（`.{task_id}.pdf.tmp`），同 URL 任务并发时互不干扰
+- 产物命名：payload 带 `url_sha256` 时按 hash 命名（`{output_dir}/{url_sha256}.{pdf|html}`，gateway 据此跨任务复用产物；扩展名按源类型分派，xls/xlsx → `.html`）；旧 gateway 的 payload 不带时按 `{task_id}.{pdf|html}`
+- 暂存文件与 LibreOffice 中间产物始终按 task_id 命名（`.{task_id}.{pdf|html}.tmp`），同 URL 任务并发时互不干扰
 - Worker 启动时执行 `soffice --headless --version`，不可用则快速失败
 - `office.pool_size` 控制 Office 转换槽位，PDF 直通不占槽位
 - 每任务独立进程和绝对 `UserInstallation=file:///...` profile

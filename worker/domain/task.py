@@ -10,6 +10,8 @@ from domain.errors import TaskValidationError
 TASK_ID_PATTERN = re.compile(r"^[0-9a-f]{32}$")
 URL_SHA256_PATTERN = re.compile(r"^[0-9a-f]{64}$")
 SUPPORTED_EXTENSIONS = frozenset({"pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx"})
+# 转 HTML 的扩展名：Excel 转 PDF 受打印分页影响版式易乱，转 HTML 保合并/颜色/边框/列宽
+HTML_TARGET_EXTENSIONS = frozenset({"xls", "xlsx"})
 
 
 @dataclass(frozen=True)
@@ -23,9 +25,14 @@ class TranscodeTask:
     url_sha256: str = ""
 
     @property
+    def target_format(self) -> str:
+        """最终产物格式：xls/xlsx 转 HTML，其余 Office 转 PDF"""
+        return "html" if self.file_ext in HTML_TARGET_EXTENSIONS else "pdf"
+
+    @property
     def artifact_name(self) -> str:
         """最终产物文件名：有 URL hash 时按 hash 命名（同 URL 跨任务复用同一份），否则按 task_id"""
-        return f"{self.url_sha256 or self.task_id}.pdf"
+        return f"{self.url_sha256 or self.task_id}.{self.target_format}"
 
     @classmethod
     def from_payload(cls, payload: dict) -> "TranscodeTask":

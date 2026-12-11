@@ -22,6 +22,20 @@ class FakeConverter(BaseConverter):
         return target
 
 
+class FakeHtmlConverter(BaseConverter):
+    """模拟 xls/xlsx → HTML 分支的产物（按任务 target_format 决定扩展名）。"""
+
+    def __init__(self):
+        self.calls = []
+
+    def convert(self, context: ConversionContext) -> Path:
+        self.calls.append(context.task.file_ext)
+        context.output_dir.mkdir(parents=True, exist_ok=True)
+        target = context.output_dir / f"{context.task.task_id}.{context.task.target_format}"
+        target.write_bytes(b"<html><table><tr><td>1</table></html>")
+        return target
+
+
 class FakeConverterFactory:
     """记录按扩展名的分发，直接返回桩转换器。"""
 
@@ -87,6 +101,19 @@ class DirectConvertServiceTest(unittest.TestCase):
             pdf_path, _ = service.convert("a.pdf", b"%PDF-1.4\n%%EOF\n")
             service.cleanup(pdf_path)
             self.assertFalse(pdf_path.exists())
+
+    def test_xlsx_produces_html_download_name(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            config = WorkerConfig(work_dir=str(root / "work"))
+            converter = FakeHtmlConverter()
+            service = DirectConvertService(config, FakeConverterFactory(converter))
+            # zip 魔数（xlsx OOXML 容器）
+            output_path, download_name = service.convert("价目表.xlsx", b"PK\x03\x04" + b"\x00" * 64)
+            self.assertTrue(output_path.is_file())
+            self.assertEqual(output_path.suffix, ".html")
+            self.assertEqual(download_name, "价目表.html")
+            self.assertEqual(converter.calls, ["xlsx"])
 
 
 if __name__ == "__main__":

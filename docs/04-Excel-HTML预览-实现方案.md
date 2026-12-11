@@ -1,0 +1,103 @@
+# Excel HTML 预览实现方案
+
+## 结论
+
+xls/xlsx 不再走 LibreOffice → PDF（pdf.js 渲染），改为 LibreOffice → HTML：
+
+```text
+worker: soffice --headless --convert-to html
+  → 产物 {url_sha256}.html（全部 sheet + 锚点导航）
+  → 图片 sidecar 外链 assets/{sha}/imgN.png（src 重写为 /api/doc/asset/{sha}/imgN.png）
+  → 注入预览样式（字号/网格线/卡片/导航美化）
+gateway:
+  /api/doc/files/{task_id}    text/html 下发（Content-Type 按盘上产物扩展名）
+  /api/doc/asset/{key}/{file} 图片静态下发（key=sha 即能力令牌，不走验签）
+  preview_url 追加 &ext=html  仅渲染提示，不参与验签
+前端: ext=html → iframe 直嵌流式地址（load 即就绪）；否则 pdf.js viewer
+```
+
+PDF/Word/PPT 链路完全不受影响；HTTP 直转（8095）保持单文件自包含（图片内联 data URI）。
+
+## 为什么 Excel 不转 PDF
+
+LibreOffice 转 PDF 走的是**打印布局**：宽表按纸张宽度被切碎、分页位置随机、
+字体缺失错位——kkFileView 同款问题，是 Excel 预览样式乱的最大根源。
+而 xlsx 内部本来就存着列宽/行高/合并/样式，转 HTML 是直接"翻译"成 `<table>`，
+没有分页概念，保真度天然更高（ow365 即此方案）。
+
+实验对比（ow365 公开示例文件，allinone 镜像内 LibreOffice）：
+`--convert-to html` 产物保留全部合并单元格（colspan/rowspan）、背景色、
+边框、列宽（colgroup）、行高；`--convert-to "xhtml:Xhtml Calc"` 过滤器不可用。
+
+## 设计决策
+
+| 决策 | 理由 |
+|---|---|
+| `target_format` 放 `TranscodeTask` property，不加到 ConverterFactory | xls/xlsx 本就路由到 LibreOfficeConverter，加参数无收益；`artifact_name` 引用它，扩展名决策保持单点 |
+| gateway Content-Type 按**盘上实际产物**扩展名，不按 `model.file_ext` | 历史 xlsx 行回退的 `{task_id}.pdf` 仍按 pdf 下发，纯 iframe 内浏览器自带 viewer 优雅降级 |
+| 不给 xls/xlsx 加 `{sha}.pdf` 复用回退 | 旧 PDF 产物是本特性要摆脱的坏版式，不能永久复用；让 `find_reusable` miss 一次，重新转码的 html 行按 id 倒序自然胜出（自愈） |
+| preview_url 用 `&ext=html` 传类型，不加响应字段 | 签名模式（业务系统嵌入）页面无 client 凭据、不会调任务查询 API；URL 参数是 onestop/signed 两模式通用通道。sign 只 HMAC `{task_id}.{expires}`（已验证），追加参数不影响验签 |
+| 图片外链走 `/api/doc/asset/{key}/{file}` 不验签 | key 是 32/64 位 hex 产物键（url_sha256/task_id），不可猜测；内容是转码衍生物而非源文件。filename 走纯文件名 + 图片扩展名白名单，杜绝路径穿越 |
+| 队列链路外链、HTTP 直转内联 | 队列产物由 gateway 同源托管，外链可并行加载、可缓存、无 base64 膨胀（12MB → 44KB）；直转是单文件下载，必须自包含 |
+
+## Worker 实现要点
+
+- `domain/task.py`：`HTML_TARGET_EXTENSIONS = {"xls","xlsx"}`；`target_format` 与
+  `artifact_name`（`{sha 或 task_id}.{target_format}`）
+- `component/office_component.py`：
+  - `convert(..., *, target_format="pdf", assets_base_url="")`（keyword-only，兼容既有位置参数调用）
+  - `build_command`：`--convert-to html|pdf`；后处理按 target 分支，产物校验
+    （html：BOM 后以 `<` 开头且前 64KB 含 `<table`；pdf：魔数不变）
+  - `link_html_sidecar_assets`：sidecar 确定性重命名 `imgN.{ext}`（按首次出现顺序，
+    URL 不泄露 task_id、同源文件多次转码引用一致），先按 task_id 暂存再原子改名
+    （同 sha 并发任务图片内容相同，无半截文件）；外链/缺失引用原样保留
+  - `inline_html_sidecar_images`：base64 内联，直转路径使用
+  - `polish_html_artifact`：注入覆盖 CSS（必须位于 LO 样式块**之后**，同权重选择器
+    按顺序后者胜出）——13px 字号/网格线/灰底卡片/hide hr/胶囊导航；同时修
+    "Overview 块、Sheet N 标题、viewport meta"。失败只告警不阻断交付
+- `service/task_service.py`：`ConversionContext(asset_base_url="/api/doc/asset")`
+
+## Gateway 实现要点
+
+- `doc_task_service.rs`：`artifact_ext(file_ext)`（xls/xlsx→html）；`artifact_name`
+  加 file_ext 参数；`to_status_data` 签发 preview_url 后按类型追加 `&ext=html`
+- `doc_controller.rs`：`content_type_for_artifact`（html→`text/html; charset=utf-8`，
+  LO Calc 导出固定 UTF-8）；`get_asset` + `sanitize_asset_path`（hex key 校验、
+  纯文件名 + 扩展名白名单）+ `Cache-Control: public, max-age=86400`
+
+## 前端实现要点
+
+- `preview.ts`：`PreviewContext.fileExt`（signed/stream 模式读 query `ext`）
+- `preview-api.ts`：`extFromPreviewUrl(previewUrl)`（onestop 从 preview_url 取，
+  `previewUrlToStreamUrl` 保留完整 query 无需改）
+- `PreviewPage.vue`：`frameSrc` 分叉——html → 流式地址直嵌，`@load` 即关 loading
+  （图片随文档/并行加载）；pdf → 原 pdf.js 路径 + `hookViewerReady` 不变
+
+## 踩过的坑
+
+1. **`<p><center>` 自动闭合**：LO 导航结构是 `<p><center><a>…`，`<center>` 是块级
+   元素，浏览器解析时会把 `<p>` 提前闭合，`<a>` 成为 `<p>` 的兄弟节点——样式 class
+   挂在 `<p>` 上时 `.mdv-nav a` 永远匹配不到。修复：class 挂 `<center>`，闭合标签
+   `</center></p>` 同步替换为 `</center>`
+2. **`re.subn` 计数包含未改动匹配**：内联函数要统计"真正内联"的数量，得用闭包
+   计数器而非 subn 返回值
+3. **XHTML 过滤器不可用**：`--convert-to "xhtml:Xhtml Calc"` 存储失败（IO Parameter
+   错误），用默认 `html`（Calc 解析到 "HTML (StarCalc)"）
+
+## 混部窗口（部署注意）
+
+gateway 与 worker 必须一起升级：任一不同步，新 xlsx 任务会 404
+（gateway 找 `{sha}.html` / worker 产 `{sha}.pdf`，反之亦然）。
+allinone 单镜像一体构建天然规避；分体部署需在发布流程里锁定同版本。
+
+## E2E 验证基线（javayong.cn/pics/1.xlsx，含两张 4.4MB 照片）
+
+| 指标 | 内联版 | 外链版（当前） |
+|---|---|---|
+| HTML 产物 | 12MB（base64 膨胀） | 44KB |
+| 图片 | 嵌在 HTML 里 | 2 张 PNG 独立请求 + 长缓存 |
+| Content-Type | text/html; charset=utf-8 | 同左 |
+| 图片响应 | — | image/png + Cache-Control，PNG 魔数校验 |
+
+已知优化空间：sidecar 原图原样下发（LO 从 xlsx 里原样导出），大图可加
+压缩/降分辨率步骤（PIL，最宽 1600px + JPEG q80 量级），架构不变。

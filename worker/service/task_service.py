@@ -63,6 +63,9 @@ class TranscodeTaskService:
                     source_path=source_path,
                     task_dir=task_dir,
                     output_dir=Path(self._config.transcode.output_dir).resolve(),
+                    # HTML 产物图片走静态文件外链（gateway /api/doc/asset 下发），
+                    # 避免 base64 内联把产物撑大；HTTP 直转留空走内联保持单文件自包含
+                    asset_base_url="/api/doc/asset",
                 )
             )
             logger.info("任务完成: task_id=%s output=%s", task.task_id, output_path)
