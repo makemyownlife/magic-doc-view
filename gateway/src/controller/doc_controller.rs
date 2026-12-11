@@ -44,6 +44,36 @@ fn home_template_path() -> std::path::PathBuf {
         .unwrap_or_else(|| std::path::PathBuf::from("static/index.html"))
 }
 
+/// ========== 预览页（一站式入口） ==========
+
+/// GET /preview.html —— 返回预览页模板（static/preview.html，与 /preview/{task_id} 同一份）。
+///
+/// 供业务系统拼一站式预览地址：`/preview.html?url=<文件地址>`。
+/// 与 /preview/{task_id}（签名模式）不同，这里不做签名校验——页面自行走
+/// 「建任务 → 轮询 → 渲染」，建任务时的签名由调用方按 auth 配置带上。
+/// 路径与 dev 下 vite 直接服务的 /preview.html 保持一致，示例代码无需区分环境。
+pub async fn preview_page_html() -> Response {
+    // 页面为运行时资源：allinone 镜像内置于 /app/gateway/static，本地开发需先构建
+    // 前端（cd view && ./build.sh），现场也可用 PREVIEW_TEMPLATE_PATH 指向自备页面
+    let template_path = preview_template_path();
+    let template = match tokio::fs::read_to_string(&template_path).await {
+        Ok(t) => t,
+        Err(e) => {
+            log::error!(
+                "读取预览页模板失败 path={} err={}",
+                template_path.display(),
+                e
+            );
+            return error_response(
+                StatusCode::SERVICE_UNAVAILABLE,
+                ErrorCodeConstants::INTERNAL_SERVER_ERROR.code,
+                "预览页前端产物缺失：请在 view/ 目录执行 ./build.sh（allinone 镜像已内置，无需构建）",
+            );
+        }
+    };
+    Html(template).into_response()
+}
+
 /// ========== 首页（?url= 一站式预览入口） ==========
 
 /// GET / —— 返回首页（static/index.html，原样返回，无占位符替换）。

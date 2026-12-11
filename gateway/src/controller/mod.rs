@@ -106,6 +106,8 @@ pub fn create_router(app_state: AppState) -> Router {
     let app = Router::new()
         // 首页（?url= 一站式预览入口，返回 static/index.html）
         .route("/", get(doc_controller::home_page))
+        // 预览页一站式入口（?url= 自建任务，不验签；路径与 dev vite 的 /preview.html 一致）
+        .route("/preview.html", get(doc_controller::preview_page_html))
         // 健康检查接口
         .route("/health", get(health_check))
         // 示例接口
