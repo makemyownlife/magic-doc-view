@@ -64,8 +64,61 @@ hr { display: none; }
 .mdv-nav a { display: inline-block; margin: 3px; padding: 4px 14px; background: #fff; border: 1px solid #dcdfe6; border-radius: 14px; color: #409eff; text-decoration: none; font-size: 13px; }
 .mdv-nav a:hover { background: #ecf5ff; }
 .mdv-nav br { display: none; }
+.mdv-tabs { position: fixed; left: 0; right: 0; bottom: 0; z-index: 10; display: flex; gap: 4px; overflow-x: auto; background: #fff; border-top: 1px solid #dcdfe6; padding: 6px 8px; box-shadow: 0 -1px 4px rgba(0,0,0,.06); }
+.mdv-tabs button { flex: 0 0 auto; max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border: 1px solid #dcdfe6; background: #f5f7fa; color: #606266; border-radius: 4px; padding: 4px 16px; font-size: 13px; cursor: pointer; font-family: inherit; }
+.mdv-tabs button.active { background: #ecf5ff; border-color: #409eff; color: #409eff; }
+body.mdv-with-tabs { padding-bottom: 48px; }
 a { color: #409eff; }
 comment { display: none; }
+"""
+
+# 底部 sheet 切换条：加载时把每个 sheet 区块（锚点到下一锚点之间）包成 <section>，
+# 默认只显示第一个，其余 display:none（不用 CSS 预隐藏——JS 挂了优雅退化为纵向排列）。
+# 单 sheet 文件不注入此脚本，保持整页直出。
+_TABS_JS = """
+(function () {
+  var anchors = document.querySelectorAll('a[name^="table"]');
+  if (anchors.length < 2) return;
+  var sections = [];
+  for (var i = 0; i < anchors.length; i++) {
+    var sec = document.createElement('section');
+    sec.className = 'mdv-sheet';
+    var a = anchors[i];
+    a.parentNode.insertBefore(sec, a);
+    var stop = anchors[i + 1] || null;
+    var node = a;
+    while (node && node !== stop) {
+      var next = node.nextSibling;
+      sec.appendChild(node);
+      node = next;
+    }
+    sections.push(sec);
+  }
+  var btns = [];
+  var bar = document.createElement('div');
+  bar.className = 'mdv-tabs';
+  function activate(idx) {
+    for (var j = 0; j < sections.length; j++) {
+      sections[j].style.display = j === idx ? '' : 'none';
+      btns[j].className = j === idx ? 'active' : '';
+    }
+    window.scrollTo(0, 0);
+  }
+  for (var i = 0; i < sections.length; i++) {
+    var em = sections[i].querySelector('h1 em');
+    var btn = document.createElement('button');
+    btn.type = 'button';
+    btn.textContent = (em && em.textContent) || ('Sheet' + (i + 1));
+    btn.addEventListener('click', (function (idx) {
+      return function () { activate(idx); };
+    })(i));
+    btns.push(btn);
+    bar.appendChild(btn);
+  }
+  document.body.appendChild(bar);
+  document.body.className += ' mdv-with-tabs';
+  activate(0);
+})();
 """
 
 _SHEET_H1_RE = re.compile(r"<h1>\s*Sheet\s", re.IGNORECASE)
@@ -74,6 +127,9 @@ _OVERVIEW_RE = re.compile(r"<h1>\s*Overview\s*</h1>", re.IGNORECASE)
 # 会把 <p> 自动提前闭合，<a> 实际是 <p> 的兄弟节点，挂 <p> 上选择器匹配不到
 _NAV_OPEN_RE = re.compile(r"<p>\s*<center>", re.IGNORECASE)
 _NAV_CLOSE_RE = re.compile(r"</center>\s*</p>", re.IGNORECASE)
+# 多 sheet 时顶部锚点导航被底部 tab 条取代，整块移除
+_NAV_BLOCK_RE = re.compile(r"<p>\s*<center>.*?</center>\s*</p>", re.IGNORECASE | re.DOTALL)
+_SHEET_ANCHOR_RE = re.compile(r'<a\s+name="table\d+"', re.IGNORECASE)
 
 
 def polish_html_artifact(html_path: Path) -> None:
@@ -85,14 +141,21 @@ def polish_html_artifact(html_path: Path) -> None:
         html = html_path.read_text(encoding="utf-8", errors="replace")
         html = _OVERVIEW_RE.sub("", html)
         html = _SHEET_H1_RE.sub('<h1 class="mdv-sheet-title">Sheet ', html)
-        html = _NAV_OPEN_RE.sub('<center class="mdv-nav">', html, count=1)
-        html = _NAV_CLOSE_RE.sub("</center>", html, count=1)
+        sheet_count = len(_SHEET_ANCHOR_RE.findall(html))
+        if sheet_count >= 2:
+            # 多 sheet：顶部锚点导航被底部 tab 条取代，整块移除
+            html = _NAV_BLOCK_RE.sub("", html, count=1)
+        else:
+            html = _NAV_OPEN_RE.sub('<center class="mdv-nav">', html, count=1)
+            html = _NAV_CLOSE_RE.sub("</center>", html, count=1)
         html = html.replace(
             "</head>",
             f"<style>{_POLISH_CSS}</style>"
             '<meta name="viewport" content="width=device-width, initial-scale=1"></head>',
             1,
         )
+        if sheet_count >= 2:
+            html = html.replace("</body>", f"<script>{_TABS_JS}</script></body>", 1)
         html_path.write_text(html, encoding="utf-8")
     except Exception:  # noqa: BLE001 — 美化失败不阻断交付
         logger.warning("HTML 产物样式注入失败（保留原始产物）", exc_info=True)

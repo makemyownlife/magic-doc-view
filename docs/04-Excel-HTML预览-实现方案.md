@@ -14,6 +14,7 @@ gateway:
   /api/doc/asset/{key}/{file} 图片静态下发（key=sha 即能力令牌，不走验签）
   preview_url 追加 &ext=html  仅渲染提示，不参与验签
 前端: ext=html → iframe 直嵌流式地址（load 即就绪）；否则 pdf.js viewer
+  → 注入 JS 生成底部 sheet tab 条：每个 sheet 包成 <section>，点击切换显示
 ```
 
 PDF/Word/PPT 链路完全不受影响；HTTP 直转（8095）保持单文件自包含（图片内联 data URI）。
@@ -55,6 +56,11 @@ LibreOffice 转 PDF 走的是**打印布局**：宽表按纸张宽度被切碎�
   - `polish_html_artifact`：注入覆盖 CSS（必须位于 LO 样式块**之后**，同权重选择器
     按顺序后者胜出）——13px 字号/网格线/灰底卡片/hide hr/胶囊导航；同时修
     "Overview 块、Sheet N 标题、viewport meta"。失败只告警不阻断交付
+  - 多 sheet 底部 tab 条（`_TABS_JS`，无依赖 vanilla JS）：加载时把每个 sheet 区块
+    （锚点 `<a name="tableN">` 到下一锚点之间）包成 `<section>`，默认只显示第一个、
+    其余 `display:none`，底部 fixed tab 条按 h1 里的 sheet 名生成按钮，点击切换 +
+    回滚顶部。**不用 CSS 预隐藏**——JS 挂了优雅退化为纵向全排列；单 sheet 文件
+    不注入脚本。sheet ≥ 2 时顶部锚点导航整块移除（被 tab 取代）
 - `service/task_service.py`：`ConversionContext(asset_base_url="/api/doc/asset")`
 
 ## Gateway 实现要点

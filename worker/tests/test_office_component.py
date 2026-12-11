@@ -155,3 +155,28 @@ class OfficeComponentTest(unittest.TestCase):
             self.assertIn("width=device-width", data)       # 移动端 viewport
             # 注入样式必须位于 LO 样式块之后（级联后写者胜出）
             self.assertLess(data.index("font-size:x-small"), data.index("font-size: 13px"))
+            # 单 sheet：不注入 tab 脚本
+            self.assertNotIn("<script>", data)
+
+    def test_polish_multi_sheet_injects_tabs(self):
+        with tempfile.TemporaryDirectory() as directory:
+            html = Path(directory) / "t.html"
+            html.write_text(
+                "<html><head></head><body><hr>"
+                "<p><center><h1>Overview</h1>"
+                "<A HREF='#table0'>价目表</A><br><A HREF='#table1'>说明</A><br>"
+                "</center></p><hr>"
+                '<A NAME="table0"><h1>Sheet 1: <em>价目表</em></h1></A>'
+                "<table><tr><td>1</td></tr></table><hr>"
+                '<A NAME="table1"><h1>Sheet 2: <em>说明</em></h1></A>'
+                "<table><tr><td>2</td></tr></table></body></html>",
+                encoding="utf-8",
+            )
+            polish_html_artifact(html)
+            data = html.read_text(encoding="utf-8")
+            # 多 sheet：顶部导航整块移除（CSS 里的 .mdv-nav 规则不区分），tab 脚本注入
+            self.assertNotIn('<center class="mdv-nav">', data)
+            self.assertNotIn("Overview", data)
+            self.assertIn("<script>", data)
+            self.assertIn("mdv-tabs", data)
+            self.assertIn('class="mdv-sheet-title"', data)
