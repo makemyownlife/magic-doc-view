@@ -77,10 +77,7 @@ function openPreviewDemo() {
         <a class="btn btn-primary" href="#demo">开始体验</a>
         <a class="btn btn-ghost" :href="REPO_URL" target="_blank" rel="noopener">查看接入说明</a>
       </div>
-      <div class="hero-formats">
-        <span v-for="f in ['doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'wps', 'et', 'dps', 'pdf', 'ofd']" :key="f" class="chip">{{ f }}</span>
-      </div>
-    </header>
+      </header>
 
     <!-- ========== 接入代码 + 支持格式 ========== -->
     <section id="how" class="section how-section">
@@ -226,14 +223,6 @@ body { margin: 0; background: #f5f6f8; font-family: system-ui, -apple-system, sa
 .btn:hover { opacity: .92; transform: translateY(-1px); }
 .btn-primary { color: #fff; background: #3370ff; font-weight: 600; box-shadow: 0 8px 24px rgba(51, 112, 255, .35); }
 .btn-ghost { color: #e2e8f0; border: 1px solid #475569; }
-.hero-formats { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; max-width: 100%; }
-
-/* ===== 格式标签 ===== */
-.chip {
-  display: inline-block; padding: 5px 14px; font-size: 12px;
-  color: #93c5fd; background: rgba(91, 157, 255, .1); border: 1px solid rgba(91, 157, 255, .3);
-  border-radius: 999px; font-family: ui-monospace, monospace; letter-spacing: .5px;
-}
 
 /* ===== 通用分节 ===== */
 .section { padding: 84px 5vw; max-width: 1000px; margin: 0 auto; }
