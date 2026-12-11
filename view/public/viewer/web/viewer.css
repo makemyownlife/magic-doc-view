@@ -5192,3 +5192,15 @@ dialog :link{
   }
 }
 
+
+/* ==== 项目定制（doc-view）：隐藏注释编辑按钮（高亮/文本/绘图/图片）与保存按钮 ==== */
+/* 主工具栏 + Tools 二级菜单（secondaryDownload）都隐藏 */
+#editorHighlight,
+#editorFreeText,
+#editorInk,
+#editorStamp,
+#downloadButton,
+#secondaryDownload,
+#editorModeSeparator {
+  display: none !important;
+}
