@@ -117,14 +117,19 @@ onMounted(async () => {
     @load="onFrameLoad"
   />
   <transition name="mdv-fade">
-    <div v-if="loading" class="loading"><img class="spinner" :src="LOADING_GIF" alt="" /></div>
+    <div v-if="loading" class="loading">
+      <div class="loading-inner">
+        <img class="spinner" :src="LOADING_GIF" alt="" />
+        <p class="loading-text">文件解析中，请稍候…</p>
+      </div>
+    </div>
   </transition>
   <div v-if="errorMsg" class="error">预览失败：{{ errorMsg }}</div>
 </template>
 
 <style>
-body { margin: 0; background: #525659; font-family: system-ui, sans-serif; }
-.error { color: #ff9a9a; padding: 24px; text-align: center; white-space: pre-wrap; }
+body { margin: 0; background: #fff; font-family: system-ui, sans-serif; }
+.error { color: #d93026; padding: 24px; text-align: center; white-space: pre-wrap; }
 
 /* viewer 全屏铺满 */
 .viewer-frame {
@@ -133,16 +138,22 @@ body { margin: 0; background: #525659; font-family: system-ui, sans-serif; }
   border: none;
 }
 
-/* 全屏 loading：不透明底盖住底下正在加载的 viewer，就绪后淡出亮出内容；
-   仅转圈图标，不展示过程文案 */
+/* 全屏 loading：不透明底盖住底下正在加载的内容，就绪后淡出亮出内容 */
 .loading {
   position: fixed; inset: 0; z-index: 5;
   display: flex; align-items: center; justify-content: center;
-  background: #525659;
+  background: #fff;
 }
+.loading-inner { text-align: center; }
 .spinner {
   display: block;
   width: 64px; height: 64px;
+  margin: 0 auto;
+}
+.loading-text {
+  margin: 12px 0 0;
+  font-size: 14px;
+  color: #909399;
 }
 
 /* loading 淡出 */
