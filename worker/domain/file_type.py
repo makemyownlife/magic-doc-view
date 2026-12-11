@@ -37,6 +37,11 @@ def ext_matches(ext: str, detected: str) -> bool:
         "doc": {"ole2"},
         "xls": {"ole2"},
         "ppt": {"ole2"},
+        # 金山 WPS 家族（wps 文字 / et 表格 / dps 演示）为 OLE2 复合文档，
+        # 兼容保存为 OOXML 时是 zip 容器
+        "wps": {"ole2", "zip"},
+        "et": {"ole2", "zip"},
+        "dps": {"ole2", "zip"},
     }
     expected = mapping.get(ext)
     return expected is not None and detected in expected

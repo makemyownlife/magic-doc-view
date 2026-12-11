@@ -103,7 +103,7 @@ function openPreviewDemo() {
         <a class="btn btn-ghost" :href="REPO_URL" target="_blank" rel="noopener">查看接入说明</a>
       </div>
       <div class="hero-formats">
-        <span v-for="f in ['doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'pdf']" :key="f" class="chip">{{ f }}</span>
+        <span v-for="f in ['doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'wps', 'et', 'dps', 'pdf']" :key="f" class="chip">{{ f }}</span>
       </div>
     </header>
 

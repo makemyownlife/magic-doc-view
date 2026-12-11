@@ -8,7 +8,7 @@ from component.office_component import OfficeComponent
 
 
 class ConverterFactory:
-    OFFICE_EXTENSIONS = frozenset({"doc", "docx", "xls", "xlsx", "ppt", "pptx"})
+    OFFICE_EXTENSIONS = frozenset({"doc", "docx", "xls", "xlsx", "ppt", "pptx", "wps", "et", "dps"})
 
     def __init__(self, office: OfficeComponent):
         self._pdf = PdfPassthroughConverter()

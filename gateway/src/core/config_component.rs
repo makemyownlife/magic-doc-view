@@ -363,7 +363,7 @@ fn default_doc_output_dir() -> String {
 }
 
 fn default_doc_allow_exts() -> Vec<String> {
-    ["pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx"]
+    ["pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "wps", "et", "dps"]
         .iter()
         .map(|s| s.to_string())
         .collect()

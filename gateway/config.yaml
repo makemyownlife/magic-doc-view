@@ -65,7 +65,7 @@ auth:
 doc:
   transcode_queue: "docview:transcode:queue"   # 转码任务队列（gateway RPUSH → worker BLPOP）
   output_dir: "../worker/data/preview"         # 转码产物目录，与 worker 共享；本地联调 gateway cwd 为 gateway/，指到 worker 的产物目录
-  allow_exts: [pdf, doc, docx, xls, xlsx, ppt, pptx]
+  allow_exts: [pdf, doc, docx, xls, xlsx, ppt, pptx, wps, et, dps]
   # PDF 直通模式（产物不存在时 /api/doc/files 的回源方式）：
   #   proxy    默认。gateway 流式反代源 URL：浏览器只见本服务地址，源站无需 CORS，签名全程有效
   #   redirect 302 跳源 URL：服务端零流量，但源地址暴露给浏览器，且源站必须放行 CORS（否则预览失败）

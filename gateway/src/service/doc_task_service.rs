@@ -353,10 +353,10 @@ pub fn url_sha256(source_url: &str) -> String {
     format!("{:x}", Sha256::digest(source_url.as_bytes()))
 }
 
-/// 产物扩展名：xls/xlsx 源转 HTML（worker 同款规则），其余转 PDF
+/// 产物扩展名：xls/xlsx/et 源转 HTML（worker 同款规则），其余转 PDF
 pub fn artifact_ext(file_ext: &str) -> &'static str {
     match file_ext.to_ascii_lowercase().as_str() {
-        "xls" | "xlsx" => "html",
+        "xls" | "xlsx" | "et" => "html",
         _ => "pdf",
     }
 }

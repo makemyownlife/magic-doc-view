@@ -68,7 +68,7 @@ doc:
   transcode_queue: "docview:transcode:queue"
   # 共享产物目录：worker 把转码结果写成 {output_dir}/{url_sha256 或 task_id}.pdf，gateway 从同一路径读取下发
   output_dir: "/data/preview"
-  allow_exts: [pdf, doc, docx, xls, xlsx, ppt, pptx]
+  allow_exts: [pdf, doc, docx, xls, xlsx, ppt, pptx, wps, et, dps]
   preview:
     sign_secret: "dev-only-secret-change-me"   # 生产部署必须更换
     url_ttl_secs: 3600

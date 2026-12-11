@@ -61,8 +61,8 @@ worker/
 | 扩展名 | 处理方式 |
 |--------|----------|
 | pdf | 直通（魔数校验后复制为产物文件名） |
-| xls/xlsx | `soffice --headless --convert-to html`（HTML 保合并/颜色/边框/列宽；转 PDF 受打印分页影响版式易乱）。队列链路图片 sidecar 移入 `output_dir/assets/{url_sha256}/` 并把 src 重写为 `/api/doc/asset/{sha}/imgN.png` 外链（gateway 静态下发，sha 即能力令牌不走验签）；HTTP 直转内联为 data URI 保持单文件自包含 |
-| doc/docx/ppt/pptx | `soffice --headless --convert-to pdf` |
+| xls/xlsx/et | `soffice --headless --convert-to html`（HTML 保合并/颜色/边框/列宽；转 PDF 受打印分页影响版式易乱）。队列链路图片 sidecar 移入 `output_dir/assets/{url_sha256}/` 并把 src 重写为 `/api/doc/asset/{sha}/imgN.png` 外链（gateway 静态下发，sha 即能力令牌不走验签）；HTTP 直转内联为 data URI 保持单文件自包含 |
+| doc/docx/ppt/pptx/wps/dps | `soffice --headless --convert-to pdf`（wps/dps 为金山 WPS 文字/演示，et 为 WPS 表格） |
 | 其他 | 失败（error_code=1000700002 文档格式不支持） |
 
 关键细节（结合 kkFileView 经验）：
@@ -103,7 +103,7 @@ worker/
 
 | 接口 | 说明 |
 |------|------|
-| `POST /api/v1/convert` | multipart 字段 `file`；支持 pdf（直通）/ doc / docx / xls / xlsx / ppt / pptx。成功返回 `application/pdf` + `Content-Disposition: attachment`，文件名 `{原名}.pdf` |
+| `POST /api/v1/convert` | multipart 字段 `file`；支持 pdf（直通）/ doc / docx / xls / xlsx / ppt / pptx / wps / et / dps。成功返回 `application/pdf` + `Content-Disposition: attachment`，文件名 `{原名}.pdf` |
 | `GET /api/v1/health` | 健康检查 |
 
 响应契约与 gateway 的 `CommonResult<T>` 对齐：成功返回 PDF 文件流；**失败返回 `{"code": ..., "msg": ...}`**（FastAPI 自身的 404/422 也统一包成此格式）。错误码对齐 [gateway/src/domain/result_enum.rs](../gateway/src/domain/result_enum.rs)：
