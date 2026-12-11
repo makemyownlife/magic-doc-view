@@ -4,7 +4,6 @@
 // loading 转圈后原地渲染 PDF，地址栏全程不变 —— 见 PreviewPage.vue 与 utils/preview-api.ts。
 // 本页 ?url= 仅做收敛跳转：重定向到预览页的同参数地址，不再自建任务。
 import { onMounted, ref } from 'vue'
-import { API_BASE } from '../utils/preview-api'
 
 // 项目仓库（导航与页脚的"接入说明"外链）
 const REPO_URL = 'https://github.com/makemyownlife/magic-doc-view'
@@ -18,35 +17,12 @@ const SAMPLE_FILES = [
   { label: 'PDF', url: 'https://javayong.cn/pics/demo.pdf' },
 ]
 
-// 能力地图（三列特性卡）
-const FEATURES = [
-  {
-    title: '一站式接入',
-    desc: '业务系统只需拼一个 URL，前端自动建任务、轮询、渲染，全程无需自己实现预览逻辑。',
-    icon: 'link',
-  },
-  {
-    title: '签名防篡改',
-    desc: '预览地址带 expires + sign 验签，链接不可伪造、可设过期，资源级防护开箱即得。',
-    icon: 'shield',
-  },
-  {
-    title: '多格式转码',
-    desc: 'Word / Excel / PPT 由 LibreOffice 统一转 PDF，PDF 原样直出，中文排版不乱码。',
-    icon: 'convert',
-  },
-  {
-    title: '单容器部署',
-    desc: '网关与转码 worker 同镜像同容器，一条 docker compose 拉起，无需维护转码集群。',
-    icon: 'box',
-  },
-]
-
-// 接入步骤（三步）
-const STEPS = [
-  { title: '提交任务', desc: '带签名调用 POST /api/doc/tasks，传入文件地址' },
-  { title: '服务端转码', desc: 'worker 从队列消费，转成可预览的 PDF' },
-  { title: '拿到预览地址', desc: '轮询任务完成，签发带签名的 /preview 地址' },
+// 支持格式（按本项目实际能力归类，不列未实现的类型）
+const FORMATS = [
+  { title: '办公文档', types: 'Word / PPT / WPS / LibreOffice' },
+  { title: '表格文档', types: 'Excel · 宽表不切分' },
+  { title: 'PDF 文档', types: '原样直通 · 流式下发' },
+  { title: '版式文档', types: 'OFD · 纯前端渲染' },
 ]
 
 onMounted(() => {
@@ -55,10 +31,10 @@ onMounted(() => {
   if (url) location.replace(onestopPreviewHref(url))
 })
 
-// 一站式预览页地址：dev 下 vite 直接服务 /preview.html；生产下前端产物由 gateway /static 托管
+// 一站式预览页地址：dev 下 vite 直接服务 /preview.html；
+// 生产下 gateway 也暴露 /preview.html 路由（与 dev 路径一致，示例代码无需区分环境）
 function onestopPreviewHref(fileUrl: string): string {
-  const base = import.meta.env.DEV && !API_BASE ? '/preview.html' : '/static/preview.html'
-  return `${base}?url=${encodeURIComponent(fileUrl)}`
+  return `/preview.html?url=${encodeURIComponent(fileUrl)}`
 }
 
 // Demo 区入口：新窗口打开预览页一站式流程（本页停在原地，可继续换地址试跑）。
@@ -76,7 +52,6 @@ function openPreviewDemo() {
     <nav class="nav">
       <a class="brand" href="#hero">魔法<span>预览</span></a>
       <div class="nav-links">
-        <a href="#features">能力</a>
         <a href="#how">接入</a>
         <a href="#demo">演示</a>
         <a class="nav-github" :href="REPO_URL" target="_blank" rel="noopener">GitHub</a>
@@ -107,43 +82,36 @@ function openPreviewDemo() {
       </div>
     </header>
 
-    <!-- ========== 能力地图 ========== -->
-    <section id="features" class="section">
-      <h2 class="sec-title">为业务系统准备的预览基建</h2>
-      <div class="feature-grid">
-        <article v-for="f in FEATURES" :key="f.title" class="feature-card">
-          <span class="feature-icon">
-            <!-- 内联 SVG 图标，免引图标库 -->
-            <svg v-if="f.icon === 'link'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7" />
-              <path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7" />
-            </svg>
-            <svg v-else-if="f.icon === 'shield'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M12 22s8-3.5 8-10V5l-8-3-8 3v7c0 6.5 8 10 8 10z" />
-              <path d="m9 12 2 2 4-4" />
-            </svg>
-            <svg v-else-if="f.icon === 'convert'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M3 8h14l-3-3M21 16H7l3 3" />
-            </svg>
-            <svg v-else viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M21 8 12 3 3 8v8l9 5 9-5V8z" />
-              <path d="m3 8 9 5 9-5M12 13v8" />
-            </svg>
-          </span>
-          <h3>{{ f.title }}</h3>
-          <p>{{ f.desc }}</p>
-        </article>
-      </div>
-    </section>
+    <!-- ========== 接入代码 + 支持格式 ========== -->
+    <section id="how" class="section how-section">
+      <div class="how-grid">
+        <!-- 左：接入代码 -->
+        <div class="how-code">
+          <div class="code-head">
+            <span class="code-dot dot-r"></span>
+            <span class="code-dot dot-y"></span>
+            <span class="code-dot dot-g"></span>
+            <span class="code-name">preview.js</span>
+          </div>
+          <pre class="code-body"><code><span class="c-key">const</span> fileUrl = <span class="c-str">'https://example.com/files/test.docx'</span>;
+<span class="c-key">const</span> preview = <span class="c-str">'/preview.html?url='</span>
+  + <span class="c-fn">encodeURIComponent</span>(fileUrl);
+<span class="c-key">window</span>.<span class="c-fn">open</span>(preview);</code></pre>
+          <p class="code-note">
+            拼一个 URL 就完成接入：页面内自动建任务、轮询转码、原地渲染，
+            <strong>地址栏全程不变</strong>；也可改用带签名的 <code>/preview/{task_id}</code> 由服务端签发。
+          </p>
+        </div>
 
-    <!-- ========== 三步接入 ========== -->
-    <section id="how" class="section section-alt">
-      <h2 class="sec-title">三步拿到一个带签名的预览地址</h2>
-      <div class="step-row">
-        <div v-for="(s, i) in STEPS" :key="s.title" class="step">
-          <span class="step-no">{{ i + 1 }}</span>
-          <h3>{{ s.title }}</h3>
-          <p>{{ s.desc }}</p>
+        <!-- 右：支持格式 -->
+        <div class="how-formats">
+          <h3 class="fmt-title">支持格式</h3>
+          <div class="fmt-grid">
+            <div v-for="f in FORMATS" :key="f.title" class="fmt-card">
+              <h4>{{ f.title }}</h4>
+              <p>{{ f.types }}</p>
+            </div>
+          </div>
         </div>
       </div>
     </section>
@@ -269,54 +237,67 @@ body { margin: 0; background: #f5f6f8; font-family: system-ui, -apple-system, sa
 
 /* ===== 通用分节 ===== */
 .section { padding: 84px 5vw; max-width: 1000px; margin: 0 auto; }
-.section-alt { background: #fff; max-width: none; }
-.section-alt > * { max-width: 1000px; margin-left: auto; margin-right: auto; }
 
-/* 分节标题：小蓝标 + 大标题，全站统一节奏 */
-.sec-title { margin: 0 0 40px; font-size: 26px; text-align: center; color: #1f2329; }
+/* ===== 接入代码 + 支持格式（深色区块） ===== */
+.how-section {
+  max-width: none;
+  background: linear-gradient(165deg, #0b1220 0%, #101c33 60%, #16294d 100%);
+}
+.how-grid {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 48px;
+  max-width: 1000px; margin: 0 auto;
+  align-items: start;
+}
 
-/* ===== 能力地图：2×2 特性卡 ===== */
-.feature-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 18px; }
-.feature-card {
-  padding: 26px 26px 22px;
-  background: #fff; border: 1px solid #e5ebf5; border-radius: 14px;
-  transition: transform .18s, box-shadow .18s, border-color .18s;
+/* 代码框：mac 窗口样式 + 语法高亮 */
+.how-code {
+  background: rgba(8, 15, 30, .7);
+  border: 1px solid rgba(148, 163, 184, .18);
+  border-radius: 14px; overflow: hidden;
 }
-.feature-card:hover {
-  transform: translateY(-3px);
-  border-color: #c9d9f2;
-  box-shadow: 0 12px 28px rgba(51, 112, 255, .1);
+.code-head {
+  display: flex; align-items: center; gap: 7px;
+  padding: 12px 16px; border-bottom: 1px solid rgba(148, 163, 184, .15);
+  background: rgba(148, 163, 184, .06);
 }
-.feature-icon {
-  display: inline-flex; align-items: center; justify-content: center;
-  width: 42px; height: 42px; margin-bottom: 14px;
-  color: #3370ff; background: rgba(51, 112, 255, .1); border-radius: 11px;
+.code-dot { width: 11px; height: 11px; border-radius: 50%; }
+.dot-r { background: #ff5f57; }
+.dot-y { background: #febc2e; }
+.dot-g { background: #28c840; }
+.code-name { margin-left: 6px; font-size: 12.5px; color: #94a3b8; font-family: ui-monospace, monospace; }
+.code-body {
+  margin: 0; padding: 20px 18px;
+  font-size: 13px; line-height: 1.9; color: #e2e8f0;
+  font-family: ui-monospace, SFMono-Regular, monospace;
+  overflow-x: auto;
 }
-.feature-icon svg { width: 22px; height: 22px; }
-.feature-card h3 { margin: 0 0 8px; font-size: 16px; color: #1f2329; }
-.feature-card p { margin: 0; font-size: 13.5px; line-height: 1.8; color: #6b7c93; }
+.c-key { color: #7dd3fc; }
+.c-str { color: #fbbf24; }
+.c-fn { color: #a5b4fc; }
+.code-note {
+  margin: 0; padding: 16px 18px;
+  font-size: 13px; line-height: 1.8; color: #94a3b8;
+  border-top: 1px solid rgba(148, 163, 184, .15);
+}
+.code-note strong { color: #cbd5e1; font-weight: 600; }
+.code-note code {
+  padding: 1px 6px; background: rgba(148, 163, 184, .16);
+  color: #93c5fd; border-radius: 4px; font-size: 12px;
+}
 
-/* ===== 三步接入 ===== */
-.step-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
-.step {
-  position: relative; padding: 26px 24px;
-  background: #f7faff; border: 1px solid #dfe8f6; border-radius: 14px;
+/* 支持格式：2×2 卡片 */
+.fmt-title { margin: 0 0 18px; font-size: 18px; color: #e2e8f0; }
+.fmt-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.fmt-card {
+  padding: 18px 18px 16px;
+  background: rgba(30, 41, 59, .5);
+  border: 1px solid rgba(148, 163, 184, .18);
+  border-radius: 12px;
+  transition: border-color .18s, background .18s;
 }
-/* 步骤间连线（宽屏才显示），暗示先后顺序 */
-@media (min-width: 721px) {
-  .step + .step::before {
-    content: ""; position: absolute; left: -19px; top: 40px;
-    width: 20px; height: 2px; background: #c9d9f2;
-  }
-}
-.step-no {
-  display: inline-flex; align-items: center; justify-content: center;
-  width: 32px; height: 32px; margin-bottom: 12px;
-  font-size: 15px; font-weight: 700; color: #fff; background: #3370ff;
-  border-radius: 50%; box-shadow: 0 4px 12px rgba(51, 112, 255, .3);
-}
-.step h3 { margin: 0 0 8px; font-size: 15.5px; color: #1f2329; }
-.step p { margin: 0; font-size: 13.5px; line-height: 1.8; color: #6b7c93; }
+.fmt-card:hover { border-color: rgba(91, 157, 255, .5); background: rgba(30, 41, 59, .75); }
+.fmt-card h4 { margin: 0 0 6px; font-size: 14.5px; color: #f1f5f9; }
+.fmt-card p { margin: 0; font-size: 12.5px; line-height: 1.7; color: #93a3b8; }
 
 /* ===== Demo 卡片：表单 + 说明收进一块，视觉上成组 ===== */
 .demo-section { background: #f4f7fb; }
@@ -399,7 +380,7 @@ body { margin: 0; background: #f5f6f8; font-family: system-ui, -apple-system, sa
   .hero h1 { font-size: 30px; }
   .nav-links { gap: 12px; }
   .nav-links a:not(.nav-github) { display: none; }
-  .feature-grid, .step-row { grid-template-columns: 1fr; }
+  .how-grid { grid-template-columns: 1fr; gap: 32px; }
   .demo-card { padding: 28px 22px; border-radius: 14px; }
   .demo-title { font-size: 20px; }
   .input-row { flex-direction: column; }
