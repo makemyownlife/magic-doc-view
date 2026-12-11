@@ -56,7 +56,9 @@ def validate_html_artifact(path: Path) -> None:
 _POLISH_CSS = """
 body { background: #f2f3f5; margin: 0; }
 table { background: #fff; border-collapse: collapse; margin: 20px auto; box-shadow: 0 1px 4px rgba(0,0,0,.1); }
-td, th { border: 1px solid #e4e7ed; padding: 3px 8px; font-size: 13px; line-height: 1.6; color: #303133; background: #fff; font-family: -apple-system, "PingFang SC", "Microsoft YaHei", "Helvetica Neue", Arial, sans-serif; }
+td, th { border: 1px solid #e4e7ed; padding: 3px 8px; font-size: 13px; line-height: 1.6; color: #303133; font-family: -apple-system, "PingFang SC", "Microsoft YaHei", "Helvetica Neue", Arial, sans-serif; }
+/* 不给 td 强制背景：源文件的填充色（LO 以 bgcolor 属性写入）必须透出，
+   无填充单元格由 table 的白底兜底 */
 h1 { display: none; }
 hr { display: none; }
 .mdv-sheet-title { display: block; max-width: 960px; margin: 24px auto 8px; padding: 0 4px; font-size: 15px; font-weight: 600; color: #303133; }
