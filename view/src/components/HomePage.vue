@@ -74,7 +74,7 @@ function openPreviewDemo() {
   <div class="mdv-home">
     <!-- ========== 顶部导航 ========== -->
     <nav class="nav">
-      <a class="brand" href="#hero">magic-<span>doc-view</span></a>
+      <a class="brand" href="#hero">魔法<span>预览</span></a>
       <div class="nav-links">
         <a href="#features">能力</a>
         <a href="#how">接入</a>

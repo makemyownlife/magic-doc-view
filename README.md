@@ -1,4 +1,4 @@
-# magic-doc-view
+# magic-doc-view（魔法预览）
 
 文档预览服务：接收文档上传 → 转码 worker 转为可预览格式 → 签发预览地址。
 
