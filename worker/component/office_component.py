@@ -60,6 +60,8 @@ td, th { border: 1px solid #e4e7ed; padding: 3px 8px; font-size: 13px; line-heig
 h1 { display: none; }
 hr { display: none; }
 .mdv-sheet-title { display: block; max-width: 960px; margin: 24px auto 8px; padding: 0 4px; font-size: 15px; font-weight: 600; color: #303133; }
+/* tab 条已标明当前 sheet 名，区块标题冗余；仅多 sheet（JS 挂了退化纵向排列时仍显示） */
+body.mdv-with-tabs .mdv-sheet-title { display: none; }
 .mdv-nav { max-width: 960px; margin: 16px auto 0; text-align: center; }
 .mdv-nav a { display: inline-block; margin: 3px; padding: 4px 14px; background: #fff; border: 1px solid #dcdfe6; border-radius: 14px; color: #409eff; text-decoration: none; font-size: 13px; }
 .mdv-nav a:hover { background: #ecf5ff; }
