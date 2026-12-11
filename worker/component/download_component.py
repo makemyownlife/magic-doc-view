@@ -6,6 +6,7 @@
 
 import logging
 import os
+import time
 from pathlib import Path
 
 import httpx
@@ -43,6 +44,7 @@ def download(
     """
     max_bytes = max_mb * 1024 * 1024
     dest = os.path.join(task_dir, f"src.{file_ext}")
+    started = time.perf_counter()
 
     try:
         # trust_env=False：不读 HTTP_PROXY/HTTPS_PROXY/ALL_PROXY 等环境变量。
@@ -78,5 +80,9 @@ def download(
         Path(dest).unlink(missing_ok=True)
         raise DownloadError("源文件内容为空")
 
-    logger.info("下载完成: %s -> %s (%d bytes)", url, dest, received)
+    elapsed = time.perf_counter() - started
+    logger.info(
+        "下载完成: %s -> %s (%d bytes, %.2fs, %.2f MB/s)",
+        url, dest, received, elapsed, received / 1024 / 1024 / elapsed,
+    )
     return dest

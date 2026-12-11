@@ -2,6 +2,7 @@
 
 import logging
 import shutil
+import time
 from pathlib import Path
 
 from config import WorkerConfig
@@ -39,6 +40,7 @@ class TranscodeTaskService:
         task_dir = (Path(self._config.work_dir) / task.task_id).resolve()
         task_dir.mkdir(parents=True, exist_ok=True)
         try:
+            total_started = time.perf_counter()
             self._status_store.report_transcoding(task.task_id)
             source_path = Path(
                 download(
@@ -49,7 +51,9 @@ class TranscodeTaskService:
                     timeout_secs=self._config.transcode.download_timeout_secs,
                 )
             )
+            download_secs = time.perf_counter() - total_started
 
+            check_started = time.perf_counter()
             detected = detect_type(str(source_path))
             if not ext_matches(task.file_ext, detected):
                 raise FormatMismatchError(
@@ -68,7 +72,12 @@ class TranscodeTaskService:
                     asset_base_url="/api/doc/asset",
                 )
             )
-            logger.info("任务完成: task_id=%s output=%s", task.task_id, output_path)
+            convert_secs = time.perf_counter() - check_started
+            total_secs = time.perf_counter() - total_started
+            logger.info(
+                "任务完成: task_id=%s output=%s | 转码性能: 总耗时 %.2fs（下载 %.2fs / 校验+转换 %.2fs）",
+                task.task_id, output_path, total_secs, download_secs, convert_secs,
+            )
             self._status_store.report_success(
                 task.task_id,
                 preview_path=task.artifact_name,
