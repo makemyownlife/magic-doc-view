@@ -2,7 +2,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from config import WorkerConfig
+from config_factory import build_config
 from converter.base import BaseConverter, ConversionContext
 from domain.errors import FormatMismatchError, UnsupportedFormatError
 from service.direct_convert_service import DirectConvertService
@@ -50,7 +50,7 @@ class FakeConverterFactory:
 
 class DirectConvertServiceTest(unittest.TestCase):
     def _make_service(self, root: Path):
-        config = WorkerConfig(work_dir=str(root / "work"))
+        config = build_config(work_dir=str(root / "work"))
         converter = FakeConverter()
         factory = FakeConverterFactory(converter)
         return DirectConvertService(config, factory), converter, factory
@@ -105,7 +105,7 @@ class DirectConvertServiceTest(unittest.TestCase):
     def test_xlsx_produces_html_download_name(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            config = WorkerConfig(work_dir=str(root / "work"))
+            config = build_config(work_dir=str(root / "work"))
             converter = FakeHtmlConverter()
             service = DirectConvertService(config, FakeConverterFactory(converter))
             # zip 魔数（xlsx OOXML 容器）

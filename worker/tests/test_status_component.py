@@ -1,8 +1,8 @@
 import json
 import unittest
 
-from config import WorkerConfig
 from component.status_component import RedisTaskStatusStore
+from config_factory import build_config
 
 
 class FakeRedis:
@@ -16,7 +16,7 @@ class FakeRedis:
 class StatusStoreTest(unittest.TestCase):
     def test_success_contract(self):
         client = FakeRedis()
-        store = RedisTaskStatusStore(client, WorkerConfig())
+        store = RedisTaskStatusStore(client, build_config())
         store.report_success("t-1", "t-1.pdf")
 
         ttl, raw = client.values["docview:task:t-1"]

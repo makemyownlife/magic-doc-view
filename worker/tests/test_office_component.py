@@ -3,7 +3,6 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from config import OfficeConfig
 from component.office_component import (
     LibreOfficeComponent,
     OfficeComponent,
@@ -12,6 +11,7 @@ from component.office_component import (
     polish_html_artifact,
     validate_html_artifact,
 )
+from config_factory import build_office_config
 from domain.errors import ConversionError
 
 # 1×1 透明 PNG 常量字节
@@ -24,7 +24,7 @@ PNG_BYTES = (
 
 class OfficeComponentTest(unittest.TestCase):
     def test_backend_contract_and_absolute_profile_uri(self):
-        component = LibreOfficeComponent(OfficeConfig(validate_on_start=False))
+        component = LibreOfficeComponent(build_office_config(validate_on_start=False))
         self.assertIsInstance(component, OfficeComponent)
         with tempfile.TemporaryDirectory() as directory:
             base = Path(directory)
@@ -42,7 +42,7 @@ class OfficeComponentTest(unittest.TestCase):
         self.assertEqual(command[command.index("--convert-to") + 1], "pdf")
 
     def test_build_command_html_target(self):
-        component = LibreOfficeComponent(OfficeConfig(validate_on_start=False))
+        component = LibreOfficeComponent(build_office_config(validate_on_start=False))
         with tempfile.TemporaryDirectory() as directory:
             base = Path(directory)
             command = component.build_command(
@@ -52,7 +52,7 @@ class OfficeComponentTest(unittest.TestCase):
 
     def test_convert_forwards_output_name(self):
         # output_name（如 {url_sha256}.pdf）透传给 _convert_with_slot，由它决定最终文件名
-        component = LibreOfficeComponent(OfficeConfig(validate_on_start=False))
+        component = LibreOfficeComponent(build_office_config(validate_on_start=False))
         component.start()
         with tempfile.TemporaryDirectory() as directory:
             base = Path(directory)

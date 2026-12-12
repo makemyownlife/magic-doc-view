@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from config import TranscodeConfig, WorkerConfig
+from config_factory import build_config, build_transcode_config
 from converter.factory import ConverterFactory
 from domain.task import TranscodeTask
 from component.office_component import OfficeComponent
@@ -62,9 +62,9 @@ class TaskServiceTest(unittest.TestCase):
             root = Path(directory)
             source = root / "source.pdf"
             source.write_bytes(b"%PDF-1.4\n%%EOF\n")
-            config = WorkerConfig(
+            config = build_config(
                 work_dir=str(root / "work"),
-                transcode=TranscodeConfig(output_dir=str(root / "output")),
+                transcode=build_transcode_config(output_dir=str(root / "output")),
             )
             client = FakeRedis()
             service = TranscodeTaskService(
@@ -98,9 +98,9 @@ class TaskServiceTest(unittest.TestCase):
             root = Path(directory)
             source = root / "source.pdf"
             source.write_bytes(b"%PDF-1.4\n%%EOF\n")
-            config = WorkerConfig(
+            config = build_config(
                 work_dir=str(root / "work"),
-                transcode=TranscodeConfig(output_dir=str(root / "output")),
+                transcode=build_transcode_config(output_dir=str(root / "output")),
             )
             client = FakeRedis()
             service = TranscodeTaskService(
@@ -139,9 +139,9 @@ class TaskServiceTest(unittest.TestCase):
             root = Path(directory)
             source = root / "source.xlsx"
             source.write_bytes(b"PK\x03\x04fake-xlsx")
-            config = WorkerConfig(
+            config = build_config(
                 work_dir=str(root / "work"),
-                transcode=TranscodeConfig(output_dir=str(root / "output")),
+                transcode=build_transcode_config(output_dir=str(root / "output")),
             )
             client = FakeRedis()
             office = FakeHtmlOfficeComponent()

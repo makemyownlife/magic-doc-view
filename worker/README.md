@@ -36,7 +36,7 @@ python main.py
 worker/
 ├── main.py                 # python main.py 入口
 ├── application.py          # 组件装配与生命周期
-├── config.py               # 类型化 YAML 配置
+├── config.py               # 类型化 YAML 配置（所有键必填、无代码默认值，缺失启动报错）
 ├── domain/                 # TranscodeTask、文件类型规则、异常
 ├── converter/              # BaseConverter、工厂、PDF/LibreOffice 实现
 ├── service/                # 下载→校验→转换→状态回写的任务编排；HTTP 直转编排

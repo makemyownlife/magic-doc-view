@@ -1,23 +1,31 @@
 """Worker 配置加载。
 
 默认读取工作目录下的 config.yaml，可用环境变量 CONFIG_PATH 覆盖。
+约定：所有配置值显式写在配置文件里，代码与数据类不设默认值兜底——
+缺文件或缺键直接报错退出，避免带着隐式错误配置（如静默连到本机 Redis）跑起来。
 """
 
 # 注解延迟求值：`str | None` 语法部署环境 3.11 可用，本地 3.9 跑测试也不报错
 from __future__ import annotations
 
 import os
-from dataclasses import dataclass, field
+from dataclasses import dataclass
+from typing import Any
 
 import yaml
 
 
+class ConfigError(Exception):
+    """配置文件缺失或配置键缺失，启动期直接失败。"""
+
+
 @dataclass
 class RedisConfig:
-    host: str = "127.0.0.1"
-    port: int = 6379
-    db: int = 10
-    password: str = ""
+    # 与 gateway 共用同一实例与库号（转码任务队列所在），改动需同步 gateway 侧
+    host: str
+    port: int
+    db: int
+    password: str
 
     def build_url(self) -> str:
         if self.password:
@@ -30,13 +38,13 @@ class QueueConfig:
     """转码任务队列配置。"""
 
     # 待转码任务队列（gateway RPUSH，worker BLPOP）
-    transcode_queue: str = "docview:transcode:queue"
+    transcode_queue: str
     # 转码失败队列（处理失败的任务落入，便于排查/重试）
-    dead_queue: str = "docview:transcode:dead"
+    dead_queue: str
     # 单进程内并发处理的任务数上限
-    concurrency: int = 2
+    concurrency: int
     # 队列消费超时（秒），超时后回到循环顶部检查退出信号
-    poll_timeout: int = 5
+    poll_timeout: int
 
 
 @dataclass
@@ -48,15 +56,15 @@ class OfficeConfig:
     后续接入 UNO/unoserver 常驻池时只需替换 OfficeComponent 实现。
     """
 
-    executable: str = "soffice"
-    pool_size: int = 2
+    executable: str
+    pool_size: int
     # 排队等待槽位的超时：超过即任务失败（状态回写 failed），避免任务在
     # semaphore 上无限挂起（状态已写 transcoding 但实际在排队，停止时也无法及时退出）
-    queue_timeout_secs: int = 60
-    startup_timeout_secs: int = 15
-    task_timeout_secs: int = 300
-    shutdown_grace_secs: int = 5
-    validate_on_start: bool = True
+    queue_timeout_secs: int
+    startup_timeout_secs: int
+    task_timeout_secs: int
+    shutdown_grace_secs: int
+    validate_on_start: bool
 
 
 @dataclass
@@ -67,15 +75,15 @@ class TranscodeConfig:
     """
 
     # 转码产物目录（与 gateway 共享；产物按 {url_sha256 或 task_id}.pdf 命名，gateway 按同名推导读取）
-    output_dir: str = "./data/preview"
+    output_dir: str
     # 下载大小上限（MB），超限中断删除
-    download_max_mb: int = 50
+    download_max_mb: int
     # 下载总超时（秒）
-    download_timeout_secs: int = 60
+    download_timeout_secs: int
     # 状态回写 key 前缀：{prefix}{task_id}
-    status_key_prefix: str = "docview:task:"
+    status_key_prefix: str
     # 状态 TTL（秒，7 天）
-    status_ttl_secs: int = 604800
+    status_ttl_secs: int
 
 
 @dataclass
@@ -87,33 +95,45 @@ class HttpConfig:
     """
 
     # 监听地址；容器内需监听 0.0.0.0 才能被宿主机访问
-    host: str = "0.0.0.0"
-    port: int = 8095
+    host: str
+    port: int
     # 是否随 worker 启动 HTTP 服务（只做队列消费时可关掉）
-    enabled: bool = True
+    enabled: bool
     # 上传大小上限（MB），与队列链路 download_max_mb 对齐
-    upload_max_mb: int = 50
+    upload_max_mb: int
 
 
 @dataclass
 class WorkerConfig:
-    name: str = "doc-view-worker"
-    environment: str = "dev"
-    redis: RedisConfig = field(default_factory=RedisConfig)
-    queue: QueueConfig = field(default_factory=QueueConfig)
-    office: OfficeConfig = field(default_factory=OfficeConfig)
-    transcode: TranscodeConfig = field(default_factory=TranscodeConfig)
-    http: HttpConfig = field(default_factory=HttpConfig)
+    name: str
+    environment: str
+    redis: RedisConfig
+    queue: QueueConfig
+    office: OfficeConfig
+    transcode: TranscodeConfig
+    http: HttpConfig
     # 转码工作目录（中间产物），用完可清理
-    work_dir: str = "./tmp"
+    work_dir: str
     # 日志级别
-    log_level: str = "INFO"
+    log_level: str
 
 
 def load_config(path: str | None = None) -> WorkerConfig:
     config_path = path or os.environ.get("CONFIG_PATH", "config.yaml")
     if not os.path.exists(config_path):
-        return WorkerConfig()
+        raise ConfigError(
+            f"配置文件不存在：{config_path}（worker 不设代码默认值，"
+            "需提供完整 config.yaml，可用 CONFIG_PATH 指定路径）"
+        )
+
+    def require(section: dict, key: str, path: str) -> Any:
+        """取必填配置键，缺失即报错并指名道姓。"""
+        value = section.get(key)
+        if value is None:
+            raise ConfigError(
+                f"{config_path} 缺少配置 {path}（约定所有配置显式写在配置文件，不设代码默认值）"
+            )
+        return value
 
     with open(config_path, "r", encoding="utf-8") as f:
         raw = yaml.safe_load(f) or {}
@@ -124,63 +144,69 @@ def load_config(path: str | None = None) -> WorkerConfig:
     transcode_raw = raw.get("transcode") or {}
     http_raw = raw.get("http") or {}
 
+    def office_task_timeout() -> int:
+        """office.task_timeout_secs 必填；旧配置键 transcode.soffice_timeout_secs 仍兼容。"""
+        value = office_raw.get("task_timeout_secs") or transcode_raw.get("soffice_timeout_secs")
+        if value is None:
+            value = require(office_raw, "task_timeout_secs", "office.task_timeout_secs")
+        return max(1, int(value))
+
     return WorkerConfig(
-        name=raw.get("name", WorkerConfig.name),
-        environment=raw.get("environment", WorkerConfig.environment),
+        name=str(require(raw, "name", "name")),
+        environment=str(require(raw, "environment", "environment")),
         redis=RedisConfig(
-            host=redis_raw.get("host", RedisConfig.host),
-            port=int(redis_raw.get("port", RedisConfig.port)),
-            db=int(redis_raw.get("db", RedisConfig.db)),
-            password=redis_raw.get("password") or "",
+            host=str(require(redis_raw, "host", "redis.host")),
+            port=int(require(redis_raw, "port", "redis.port")),
+            db=int(require(redis_raw, "db", "redis.db")),
+            password=str(require(redis_raw, "password", "redis.password")),
         ),
         queue=QueueConfig(
-            transcode_queue=queue_raw.get("transcode_queue", QueueConfig.transcode_queue),
-            dead_queue=queue_raw.get("dead_queue", QueueConfig.dead_queue),
-            concurrency=int(queue_raw.get("concurrency", QueueConfig.concurrency)),
-            poll_timeout=int(queue_raw.get("poll_timeout", QueueConfig.poll_timeout)),
+            transcode_queue=str(require(queue_raw, "transcode_queue", "queue.transcode_queue")),
+            dead_queue=str(require(queue_raw, "dead_queue", "queue.dead_queue")),
+            concurrency=int(require(queue_raw, "concurrency", "queue.concurrency")),
+            poll_timeout=int(require(queue_raw, "poll_timeout", "queue.poll_timeout")),
         ),
         office=OfficeConfig(
-            executable=str(office_raw.get("executable", OfficeConfig.executable)),
-            pool_size=max(1, int(office_raw.get("pool_size", OfficeConfig.pool_size))),
+            executable=str(require(office_raw, "executable", "office.executable")),
+            pool_size=max(1, int(require(office_raw, "pool_size", "office.pool_size"))),
+            queue_timeout_secs=max(
+                1,
+                int(require(office_raw, "queue_timeout_secs", "office.queue_timeout_secs")),
+            ),
             startup_timeout_secs=max(
                 1,
-                int(office_raw.get("startup_timeout_secs", OfficeConfig.startup_timeout_secs)),
+                int(require(office_raw, "startup_timeout_secs", "office.startup_timeout_secs")),
             ),
-            task_timeout_secs=max(
-                1,
-                int(
-                    office_raw.get(
-                        "task_timeout_secs",
-                        # 兼容旧版 transcode.soffice_timeout_secs 配置。
-                        transcode_raw.get("soffice_timeout_secs", OfficeConfig.task_timeout_secs),
-                    )
-                ),
-            ),
+            task_timeout_secs=office_task_timeout(),
             shutdown_grace_secs=max(
                 0,
-                int(office_raw.get("shutdown_grace_secs", OfficeConfig.shutdown_grace_secs)),
+                int(require(office_raw, "shutdown_grace_secs", "office.shutdown_grace_secs")),
             ),
             validate_on_start=bool(
-                office_raw.get("validate_on_start", OfficeConfig.validate_on_start)
+                require(office_raw, "validate_on_start", "office.validate_on_start")
             ),
         ),
         transcode=TranscodeConfig(
-            output_dir=transcode_raw.get("output_dir", TranscodeConfig.output_dir),
-            download_max_mb=int(transcode_raw.get("download_max_mb", TranscodeConfig.download_max_mb)),
+            output_dir=str(require(transcode_raw, "output_dir", "transcode.output_dir")),
+            download_max_mb=int(
+                require(transcode_raw, "download_max_mb", "transcode.download_max_mb")
+            ),
             download_timeout_secs=int(
-                transcode_raw.get("download_timeout_secs", TranscodeConfig.download_timeout_secs)
+                require(transcode_raw, "download_timeout_secs", "transcode.download_timeout_secs")
             ),
-            status_key_prefix=transcode_raw.get(
-                "status_key_prefix", TranscodeConfig.status_key_prefix
+            status_key_prefix=str(
+                require(transcode_raw, "status_key_prefix", "transcode.status_key_prefix")
             ),
-            status_ttl_secs=int(transcode_raw.get("status_ttl_secs", TranscodeConfig.status_ttl_secs)),
+            status_ttl_secs=int(
+                require(transcode_raw, "status_ttl_secs", "transcode.status_ttl_secs")
+            ),
         ),
         http=HttpConfig(
-            host=http_raw.get("host", HttpConfig.host),
-            port=int(http_raw.get("port", HttpConfig.port)),
-            enabled=bool(http_raw.get("enabled", HttpConfig.enabled)),
-            upload_max_mb=int(http_raw.get("upload_max_mb", HttpConfig.upload_max_mb)),
+            host=str(require(http_raw, "host", "http.host")),
+            port=int(require(http_raw, "port", "http.port")),
+            enabled=bool(require(http_raw, "enabled", "http.enabled")),
+            upload_max_mb=int(require(http_raw, "upload_max_mb", "http.upload_max_mb")),
         ),
-        work_dir=raw.get("work_dir", WorkerConfig.work_dir),
-        log_level=str(raw.get("log_level", WorkerConfig.log_level)).upper(),
+        work_dir=str(require(raw, "work_dir", "work_dir")),
+        log_level=str(require(raw, "log_level", "log_level")).upper(),
     )

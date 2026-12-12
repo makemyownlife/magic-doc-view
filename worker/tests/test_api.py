@@ -11,7 +11,7 @@ from pathlib import Path
 from fastapi.testclient import TestClient
 
 from api.server import create_app
-from config import WorkerConfig
+from config_factory import build_config
 from converter.base import BaseConverter, ConversionContext
 from service.direct_convert_service import DirectConvertService
 
@@ -33,7 +33,7 @@ class ApiTest(unittest.TestCase):
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
         self.root = Path(self._tmp.name)
-        config = WorkerConfig(work_dir=str(self.root / "work"))
+        config = build_config(work_dir=str(self.root / "work"))
         self.client = TestClient(create_app(DirectConvertService(config, FakeConverterFactory())))
 
     def tearDown(self):

@@ -7,7 +7,7 @@ redis:
   host: "127.0.0.1"
   port: 6379
   db: 10
-  # password: ""
+  password: ""   # 留空表示无鉴权；所有配置键必须显式写出，代码不设默认值
 
 # 队列配置
 queue:
