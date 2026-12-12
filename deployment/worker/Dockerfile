@@ -1,3 +1,5 @@
+# 构建上下文：worker/ 模块目录
+# 入口：deployment/worker/build.sh（docker build -f deployment/worker/Dockerfile worker/）
 FROM docker.m.daocloud.io/python:3.11-slim
 
 WORKDIR /app

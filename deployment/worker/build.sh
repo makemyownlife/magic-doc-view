@@ -69,13 +69,13 @@ fi
 echo -e "${YELLOW}构建 Docker 镜像: ${CYAN}${FULL_IMAGE_NAME}${NC}\n"
 
 if [ -z "$PLATFORM" ]; then
-    docker build -t "${FULL_IMAGE_NAME}" -f "${PROJECT_DIR}/Dockerfile" "${PROJECT_DIR}"
+    docker build -t "${FULL_IMAGE_NAME}" -f "${SCRIPT_DIR}/Dockerfile" "${PROJECT_DIR}"
 else
     docker buildx create --use --name ${PROJECT_NAME}-builder 2>/dev/null || true
     docker buildx use ${PROJECT_NAME}-builder 2>/dev/null || true
-    # Dockerfile 在源码目录（worker/），构建上下文也是 worker/
+    # Dockerfile 统一放本目录（deployment/worker/），构建上下文是源码目录 worker/
     docker buildx build --platform "${PLATFORM}" -t "${FULL_IMAGE_NAME}" \
-        -f "${PROJECT_DIR}/Dockerfile" "${PROJECT_DIR}" --load --progress=tty
+        -f "${SCRIPT_DIR}/Dockerfile" "${PROJECT_DIR}" --load --progress=tty
 fi
 
 if [ $? -ne 0 ]; then

@@ -29,10 +29,12 @@ deployment/
 │   ├── .env.example
 │   └── start.sh / stop.sh / restart.sh / status.sh
 ├── gateway/             # Rust 网关（源码在仓库 gateway/）
+│   ├── Dockerfile       # 镜像配方（上下文是 gateway/ 模块目录）
 │   ├── build.sh / deploy.sh    # 开发机侧：构建镜像 / 推送到云服务器
 │   ├── docker-compose.yml / config/config.yaml
 │   └── start.sh / stop.sh / restart.sh / status.sh / log.sh
 └── worker/              # Python 转码 worker（源码在仓库 worker/，镜像内置 LibreOffice）
+    ├── Dockerfile       # 镜像配方（上下文是 worker/ 模块目录）
     ├── build.sh
     ├── docker-compose.yml / config/config.yaml
     └── start.sh / stop.sh / restart.sh / status.sh / log.sh
@@ -65,19 +67,19 @@ allinone 详见 [allinone/README.md](allinone/README.md)。两者互斥：同一
 
 ## 构建约定（Dockerfile 放哪、上下文是什么）
 
-镜像配方跟着代码走，不为目录整齐强行统一位置：
+Dockerfile 统一放 `deployment/<形态>/`，源码目录只留代码；构建上下文跟着镜像需要的源码走：
 
 | 镜像 | Dockerfile | 构建上下文 | 构建命令（入口脚本） |
 |---|---|---|---|
-| doc-view-gateway | [gateway/Dockerfile](../gateway/Dockerfile) | `gateway/`（模块目录） | `deployment/gateway/build.sh` |
-| doc-view-worker | [worker/Dockerfile](../worker/Dockerfile) | `worker/`（模块目录） | `deployment/worker/build.sh` |
+| doc-view-gateway | [deployment/gateway/Dockerfile](gateway/Dockerfile) | `gateway/`（模块目录） | `deployment/gateway/build.sh` |
+| doc-view-worker | [deployment/worker/Dockerfile](worker/Dockerfile) | `worker/`（模块目录） | `deployment/worker/build.sh` |
 | doc-view-allinone | [deployment/allinone/Dockerfile](allinone/Dockerfile) | **仓库根**（需要读 gateway/ 与 worker/ 两份源码） | `deployment/allinone/build.sh` |
 
 约定三条：
 
-1. **单模块镜像**：Dockerfile 放模块根目录，构建上下文就是该模块目录（如 `docker build gateway/`）
-2. **聚合 / 部署形态专用镜像**：Dockerfile 放对应 `deployment/<形态>/`，并在 Dockerfile 头部注释写明所需的构建上下文（allinone 即此例）
-3. **上下文对应的 `.dockerignore` 与 Dockerfile 同级**：仓库根上下文用根 `.dockerignore`，模块上下文用模块自己的——两套规则独立维护，改排除项时先确认当前构建走的是哪套
+1. **Dockerfile 统一放 `deployment/<形态>/`**，并在头部注释写明构建上下文（如 `docker build -f deployment/gateway/Dockerfile gateway/`）
+2. **构建上下文跟代码走**：单模块镜像用模块目录做上下文，聚合镜像（allinone）用仓库根——Dockerfile 里的 COPY 路径是相对上下文的，挪 Dockerfile 不影响它们
+3. **`.dockerignore` 跟上下文走，与 Dockerfile 无关**：仓库根上下文用根 `.dockerignore`，模块上下文用模块自己的——两套规则独立维护，改排除项时先确认当前构建走的是哪套
 
 日常构建一律走各 `build.sh`（自动定位仓库根与上下文、处理镜像 tag），不要手敲 `docker build`。
 

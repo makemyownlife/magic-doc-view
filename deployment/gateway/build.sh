@@ -216,7 +216,7 @@ if [ "$USE_BUILDX" = false ]; then
     # local 模式：使用原生 docker build（更快）
     echo -e "${CYAN}使用原生 docker build 构建...${NC}"
     docker build -t "${FULL_IMAGE_NAME}" \
-        -f "${PROJECT_DIR}/Dockerfile" \
+        -f "${SCRIPT_DIR}/Dockerfile" \
         "${PROJECT_DIR}"
 else
     # 跨平台模式：使用 buildx
@@ -228,7 +228,7 @@ else
 
     # 构建并加载到本地镜像（添加 --progress=tty 显示详细日志）
     docker buildx build --platform "${PLATFORM}" -t "${FULL_IMAGE_NAME}" \
-        -f "${PROJECT_DIR}/Dockerfile" \
+        -f "${SCRIPT_DIR}/Dockerfile" \
         "${PROJECT_DIR}" --load --progress=tty
 fi
 

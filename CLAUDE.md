@@ -24,7 +24,7 @@
 - **配置**：`gateway/config.yaml`、`worker/config.yaml`（默认读当前目录，`CONFIG_PATH` 可覆盖；gateway 的 database.driver 支持 `sqlite`/`mysql` 切换）
 - **表结构 DDL**：[gateway/src/repository/schema.rs](gateway/src/repository/schema.rs)
 - **Excel 走 HTML 路线**：xls/xlsx 不转 PDF（打印分页会切碎宽表），worker `--convert-to html` 产 HTML（队列链路图片 sidecar 外链 `assets/{sha}/` + gateway `/api/doc/asset/{sha}/{filename}` 静态下发，sha 即能力令牌不走验签；HTTP 直转内联 data URI 单文件自包含），gateway 按 `text/html` 下发并在 preview_url 追加 `&ext=html`（仅渲染提示，不参与验签），预览页 iframe 直嵌渲染（不走 pdf.js viewer）；产物命名 `{url_sha256 或 task_id}.html`，PDF 任务不受影响
-- **LibreOffice 转码依赖**：[worker/Dockerfile](worker/Dockerfile)（已内置镜像，含中文字体与中文 locale）
+- **LibreOffice 转码依赖**：[deployment/worker/Dockerfile](deployment/worker/Dockerfile)（已内置镜像，含中文字体与中文 locale；Dockerfile 统一放 `deployment/<形态>/`，见 [deployment/README.md](deployment/README.md)）
 - **前端**：源码在 [view/](view/)（Vue 3 + Vite MPA 双入口，pdf.js 官方 viewer 本地打包于 `view/public/viewer/`，v4.10.38 与 npm `pdfjs-dist` 同版本）；`./view/build.sh` 构建并拷入 `gateway/static/`。两个页面：
   - **首页** `index.html`（gateway `/` 路由，`HOME_TEMPLATE_PATH` 可覆盖）：产品门面（hero + 能力地图 + Demo + 接入表）；`?url=<文件地址>` 收敛跳转到预览页一站式模式；Demo 按钮 `window.open` 新窗口打开预览页
   - **预览页** `preview.html`，三种打开方式（[view/src/preview.ts](view/src/preview.ts) 解析，共享 AJAX 客户端 [view/src/utils/preview-api.ts](view/src/utils/preview-api.ts)）：拿到流式地址后**原地内嵌 iframe 加载官方 viewer**（`/viewer/web/viewer.html?file=<流式地址>`，dev；生产 `/static/viewer/web/viewer.html`）——工具栏/缩略图/大纲/搜索/文本选择/下载全由 viewer 自带（大纲入口由文档是否带书签数据自动显隐，原生行为未改动）：

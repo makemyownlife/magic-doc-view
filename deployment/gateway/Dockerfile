@@ -1,3 +1,5 @@
+# 构建上下文：gateway/ 模块目录
+# 入口：deployment/gateway/build.sh（docker build -f deployment/gateway/Dockerfile gateway/）
 FROM docker.m.daocloud.io/rust:1.93-slim AS builder
 
 WORKDIR /app
