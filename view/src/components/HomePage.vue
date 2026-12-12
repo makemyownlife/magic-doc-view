@@ -45,11 +45,6 @@ function openPreviewDemo() {
     <!-- ========== 顶部导航 ========== -->
     <nav class="nav">
       <a class="brand" href="#hero">魔法<span>预览</span></a>
-      <div class="nav-links">
-        <a href="#how">接入</a>
-        <a href="#demo">演示</a>
-        <a class="nav-github" :href="REPO_URL" target="_blank" rel="noopener">GitHub</a>
-      </div>
     </nav>
 
     <!-- ========== Hero ========== -->
@@ -132,7 +127,8 @@ function openPreviewDemo() {
 <style>
 /* 全局基线（本组件只在 index 入口加载，不影响 preview 页） */
 html { scroll-behavior: smooth; }
-body { margin: 0; background: #f5f6f8; font-family: system-ui, -apple-system, sans-serif; }
+/* 底色与页脚同色：内容不足一屏时，页脚下方露出的也是深色而非白底 */
+body { margin: 0; background: #0f172a; font-family: system-ui, -apple-system, sans-serif; }
 </style>
 
 <style scoped>
@@ -148,19 +144,11 @@ body { margin: 0; background: #f5f6f8; font-family: system-ui, -apple-system, sa
 }
 .brand { font-weight: 700; font-size: 16px; color: #fff; text-decoration: none; letter-spacing: .5px; }
 .brand span { color: #5b9dff; }
-.nav-links { display: flex; align-items: center; gap: 22px; }
-.nav-links a { color: #cbd5e1; font-size: 14px; text-decoration: none; transition: color .15s; }
-.nav-links a:hover { color: #fff; }
-.nav-github {
-  padding: 5px 14px; border: 1px solid #475569; border-radius: 999px;
-  transition: border-color .15s, color .15s;
-}
-.nav-github:hover { border-color: #93c5fd; color: #fff; }
 
 /* ===== Hero ===== */
 .hero {
   position: relative; overflow: hidden;
-  padding: 104px 5vw 96px;
+  padding: 72px 5vw 64px;
   background: linear-gradient(165deg, #0b1220 0%, #101c33 50%, #16294d 100%);
   color: #fff; text-align: center;
 }
@@ -182,27 +170,27 @@ body { margin: 0; background: #f5f6f8; font-family: system-ui, -apple-system, sa
 .hero > :not(.hero-bg) { position: relative; z-index: 1; }
 
 .hero-kicker {
-  display: inline-block; margin: 0 0 20px; padding: 6px 16px;
+  display: inline-block; margin: 0 0 16px; padding: 6px 16px;
   font-size: 12px; letter-spacing: 2px; color: #93c5fd;
   background: rgba(91, 157, 255, .1); border: 1px solid rgba(91, 157, 255, .35);
   border-radius: 999px;
 }
-.hero h1 { margin: 0 0 18px; font-size: 44px; line-height: 1.25; letter-spacing: 1px; }
+.hero h1 { margin: 0 0 14px; font-size: 38px; line-height: 1.25; letter-spacing: 1px; }
 /* 标题里的关键词用蓝青渐变字，制造记忆点 */
 .hero h1 em {
   font-style: normal;
   background: linear-gradient(92deg, #60a5fa 0%, #38bdf8 100%);
   -webkit-background-clip: text; background-clip: text; color: transparent;
 }
-.hero-sub { max-width: 640px; margin: 0 auto 32px; font-size: 15px; line-height: 1.85; color: #b6c2d6; }
-.hero-actions { display: flex; gap: 14px; justify-content: center; margin-bottom: 40px; }
+.hero-sub { max-width: 640px; margin: 0 auto 28px; font-size: 15px; line-height: 1.85; color: #b6c2d6; }
+.hero-actions { display: flex; gap: 14px; justify-content: center; }
 .btn { padding: 12px 28px; font-size: 14px; border-radius: 10px; text-decoration: none; transition: transform .15s, box-shadow .15s, opacity .15s; }
 .btn:hover { opacity: .92; transform: translateY(-1px); }
 .btn-primary { color: #fff; background: #3370ff; font-weight: 600; box-shadow: 0 8px 24px rgba(51, 112, 255, .35); }
 .btn-ghost { color: #e2e8f0; border: 1px solid #475569; }
 
 /* ===== 通用分节 ===== */
-.section { padding: 84px 5vw; max-width: 1000px; margin: 0 auto; }
+.section { padding: 56px 5vw; max-width: 1000px; margin: 0 auto; }
 
 /* ===== 接入代码 + 支持格式（深色区块） ===== */
 .how-section {
@@ -210,7 +198,7 @@ body { margin: 0; background: #f5f6f8; font-family: system-ui, -apple-system, sa
   background: linear-gradient(165deg, #0b1220 0%, #101c33 60%, #16294d 100%);
 }
 .how-grid {
-  display: grid; grid-template-columns: 1fr 1fr; gap: 48px;
+  display: grid; grid-template-columns: 1fr 1fr; gap: 36px;
   max-width: 1000px; margin: 0 auto;
   /* 默认 stretch：左右两栏拉到同一行高，视觉上顶齐底齐 */
   align-items: stretch;
@@ -270,7 +258,7 @@ body { margin: 0; background: #f5f6f8; font-family: system-ui, -apple-system, sa
   background: linear-gradient(180deg, #16294d 0%, #0d1526 100%);
 }
 .demo-card {
-  max-width: 920px; margin: 0 auto; padding: 40px 48px 36px;
+  max-width: 920px; margin: 0 auto; padding: 32px 40px 30px;
   /* 深色玻璃卡片，与上方代码框/格式卡片同一质感 */
   background: rgba(8, 15, 30, .7);
   border: 1px solid rgba(148, 163, 184, .18); border-radius: 18px;
@@ -279,16 +267,16 @@ body { margin: 0; background: #f5f6f8; font-family: system-ui, -apple-system, sa
 /* 标题收进卡片当头部：左侧蓝色竖条 + 标题，与下面内容同属一块 */
 .demo-title {
   display: flex; align-items: center; gap: 12px;
-  margin: 0 0 24px; font-size: 24px; text-align: left; color: #e2e8f0;
+  margin: 0 0 18px; font-size: 22px; text-align: left; color: #e2e8f0;
 }
 .demo-title::before {
-  content: ""; width: 5px; height: 22px; border-radius: 3px; background: #3370ff;
+  content: ""; width: 5px; height: 20px; border-radius: 3px; background: #3370ff;
 }
 
 /* ===== Demo 表单 ===== */
 .input-row { display: flex; gap: 12px; }
 .input-row input {
-  flex: 1; padding: 16px 18px; font-size: 15px;
+  flex: 1; padding: 14px 16px; font-size: 15px;
   background: rgba(30, 41, 59, .6);
   border: 1px solid rgba(148, 163, 184, .25); border-radius: 10px; outline: none;
   color: #e2e8f0;
@@ -297,7 +285,7 @@ body { margin: 0; background: #f5f6f8; font-family: system-ui, -apple-system, sa
 .input-row input::placeholder { color: #64748b; }
 .input-row input:focus { border-color: #3370ff; box-shadow: 0 0 0 3px rgba(51, 112, 255, .22); }
 .input-row button {
-  padding: 16px 40px; font-size: 15px; font-weight: 600; color: #fff; background: #3370ff;
+  padding: 14px 36px; font-size: 15px; font-weight: 600; color: #fff; background: #3370ff;
   border: none; border-radius: 10px; cursor: pointer;
   transition: background .15s;
 }
@@ -319,10 +307,8 @@ body { margin: 0; background: #f5f6f8; font-family: system-ui, -apple-system, sa
 
 /* ===== 窄屏适配 ===== */
 @media (max-width: 720px) {
-  .hero { padding: 72px 5vw 64px; }
-  .hero h1 { font-size: 30px; }
-  .nav-links { gap: 12px; }
-  .nav-links a:not(.nav-github) { display: none; }
+  .hero { padding: 56px 5vw 48px; }
+  .hero h1 { font-size: 26px; }
   .how-grid { grid-template-columns: 1fr; gap: 32px; }
   .demo-card { padding: 28px 22px; border-radius: 14px; }
   .demo-title { font-size: 20px; }
