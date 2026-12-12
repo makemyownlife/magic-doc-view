@@ -11,12 +11,6 @@ const REPO_URL = 'https://github.com/makemyownlife/magic-doc-view'
 // 演示区默认预填的示例文件（可直接提交）
 const inputUrl = ref('https://javayong.cn/pics/1.pptx')
 
-// 快捷试跑的示例文件（点击即填入输入框）
-const SAMPLE_FILES = [
-  { label: 'PPT', url: 'https://javayong.cn/pics/1.pptx' },
-  { label: 'PDF', url: 'https://javayong.cn/pics/demo.pdf' },
-]
-
 // 支持格式（按本项目实际能力归类，不列未实现的类型）
 const FORMATS = [
   { title: '办公文档', types: 'Word / PPT / WPS / LibreOffice' },
@@ -126,19 +120,6 @@ function openPreviewDemo() {
           />
           <button type="submit" :disabled="!inputUrl.trim()">预览</button>
         </form>
-        <div class="sample-row">
-          <span>快捷试一下：</span>
-          <button
-            v-for="s in SAMPLE_FILES" :key="s.label"
-            type="button" class="sample-chip" @click="inputUrl = s.url"
-          >{{ s.label }}</button>
-        </div>
-        <ul class="demo-notes">
-          <li>点击「预览」在新窗口打开 <code>preview.html?url=&lt;<span class="nb">文件地址</span>&gt;</code>，自动建任务并轮询（loading 图标）。</li>
-          <li>转码完成后原地渲染 PDF，<strong>地址栏全程不变</strong>。</li>
-          <li>业务系统嵌入同款 URL 即可获得一致的预览体验。</li>
-          <li>文件地址需能被部署服务器访问（公网可达）。</li>
-        </ul>
       </div>
     </section>
 
@@ -321,34 +302,6 @@ body { margin: 0; background: #f5f6f8; font-family: system-ui, -apple-system, sa
 }
 .input-row button:hover:not(:disabled) { background: #2a5fe0; }
 .input-row button:disabled { background: #a9c6ff; cursor: not-allowed; }
-
-/* 快捷示例 chips */
-.sample-row { display: flex; align-items: center; gap: 10px; margin-top: 16px; font-size: 13.5px; color: #6b7c93; }
-.sample-chip {
-  padding: 6px 18px; font-size: 13px; color: #3370ff;
-  background: #fff; border: 1px solid #c9d9f2; border-radius: 999px; cursor: pointer;
-  transition: background .15s, border-color .15s;
-}
-.sample-chip:hover { background: rgba(51, 112, 255, .08); border-color: #3370ff; }
-
-/* 说明条目：逐条列出，避免长段落居中排版把词拆行 */
-.demo-notes {
-  margin: 20px 0 0; padding: 16px 0 0; list-style: none;
-  border-top: 1px solid #dfe8f6;
-  color: #6b7c93; font-size: 13px; line-height: 1.8; text-align: left;
-}
-.demo-notes li { position: relative; padding-left: 16px; margin-bottom: 4px; }
-.demo-notes li::before {
-  content: ""; position: absolute; left: 2px; top: 9px;
-  width: 5px; height: 5px; border-radius: 50%; background: #a9c6ff;
-}
-.demo-notes strong { color: #3b4a61; font-weight: 600; }
-.demo-notes code {
-  padding: 1px 6px; background: #e6eefb; color: #4b5d78; border-radius: 4px; font-size: 12px;
-  /* 长 URL 串允许断行，避免窄屏把页面撑出横向滚动条 */
-  overflow-wrap: anywhere;
-}
-.demo-notes .nb { white-space: nowrap; }
 
 /* ===== 页脚 ===== */
 .footer {
