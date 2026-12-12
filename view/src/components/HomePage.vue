@@ -88,10 +88,6 @@ function openPreviewDemo() {
 <span class="c-key">const</span> preview = <span class="c-str">'/preview.html?url='</span>
   + <span class="c-fn">encodeURIComponent</span>(fileUrl);
 <span class="c-key">window</span>.<span class="c-fn">open</span>(preview);</code></pre>
-          <p class="code-note">
-            拼一个 URL 就完成接入：页面内自动建任务、轮询转码、原地渲染，
-            <strong>地址栏全程不变</strong>；也可改用带签名的 <code>/preview/{task_id}</code> 由服务端签发。
-          </p>
         </div>
 
         <!-- 右：支持格式 -->
@@ -216,11 +212,13 @@ body { margin: 0; background: #f5f6f8; font-family: system-ui, -apple-system, sa
 .how-grid {
   display: grid; grid-template-columns: 1fr 1fr; gap: 48px;
   max-width: 1000px; margin: 0 auto;
-  align-items: start;
+  /* 默认 stretch：左右两栏拉到同一行高，视觉上顶齐底齐 */
+  align-items: stretch;
 }
 
 /* 代码框：mac 窗口样式 + 语法高亮 */
 .how-code {
+  display: flex; flex-direction: column;
   background: rgba(8, 15, 30, .7);
   border: 1px solid rgba(148, 163, 184, .18);
   border-radius: 14px; overflow: hidden;
@@ -236,6 +234,7 @@ body { margin: 0; background: #f5f6f8; font-family: system-ui, -apple-system, sa
 .dot-g { background: #28c840; }
 .code-name { margin-left: 6px; font-size: 12.5px; color: #94a3b8; font-family: ui-monospace, monospace; }
 .code-body {
+  flex: 1; /* 撑满剩余高度，代码框与右栏底边对齐 */
   margin: 0; padding: 20px 18px;
   font-size: 13px; line-height: 1.9; color: #e2e8f0;
   font-family: ui-monospace, SFMono-Regular, monospace;
@@ -244,20 +243,14 @@ body { margin: 0; background: #f5f6f8; font-family: system-ui, -apple-system, sa
 .c-key { color: #7dd3fc; }
 .c-str { color: #fbbf24; }
 .c-fn { color: #a5b4fc; }
-.code-note {
-  margin: 0; padding: 16px 18px;
-  font-size: 13px; line-height: 1.8; color: #94a3b8;
-  border-top: 1px solid rgba(148, 163, 184, .15);
-}
-.code-note strong { color: #cbd5e1; font-weight: 600; }
-.code-note code {
-  padding: 1px 6px; background: rgba(148, 163, 184, .16);
-  color: #93c5fd; border-radius: 4px; font-size: 12px;
-}
 
 /* 支持格式：2×2 卡片 */
+.how-formats { display: flex; flex-direction: column; }
 .fmt-title { margin: 0 0 18px; font-size: 18px; color: #e2e8f0; }
-.fmt-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.fmt-grid {
+  flex: 1; /* 填满剩余高度，与左栏代码框底边对齐 */
+  display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; gap: 14px;
+}
 .fmt-card {
   padding: 18px 18px 16px;
   background: rgba(30, 41, 59, .5);
@@ -269,19 +262,24 @@ body { margin: 0; background: #f5f6f8; font-family: system-ui, -apple-system, sa
 .fmt-card h4 { margin: 0 0 6px; font-size: 14.5px; color: #f1f5f9; }
 .fmt-card p { margin: 0; font-size: 12.5px; line-height: 1.7; color: #93a3b8; }
 
-/* ===== Demo 卡片：表单 + 说明收进一块，视觉上成组 ===== */
-.demo-section { background: #f4f7fb; }
+/* ===== Demo 卡片：延续上方深色主题，与 how-section 渐变首尾衔接 ===== */
+.demo-section {
+  /* 撑满全宽（覆盖 .section 的限宽居中），深色渐变才能与上下区块无缝衔接 */
+  max-width: none;
+  /* 上承 how-section 渐变的末端色 #16294d，向下过渡到近页脚色 */
+  background: linear-gradient(180deg, #16294d 0%, #0d1526 100%);
+}
 .demo-card {
   max-width: 920px; margin: 0 auto; padding: 40px 48px 36px;
-  /* 内部用柔和的浅蓝渐变，不用纯白，避免与页面背景对比过硬 */
-  background: linear-gradient(180deg, #fbfdff 0%, #f1f6ff 100%);
-  border: 1px solid #c9d9f2; border-radius: 18px;
-  box-shadow: 0 12px 36px rgba(51, 112, 255, .12);
+  /* 深色玻璃卡片，与上方代码框/格式卡片同一质感 */
+  background: rgba(8, 15, 30, .7);
+  border: 1px solid rgba(148, 163, 184, .18); border-radius: 18px;
+  box-shadow: 0 12px 36px rgba(0, 0, 0, .35);
 }
 /* 标题收进卡片当头部：左侧蓝色竖条 + 标题，与下面内容同属一块 */
 .demo-title {
   display: flex; align-items: center; gap: 12px;
-  margin: 0 0 24px; font-size: 24px; text-align: left; color: #1f2329;
+  margin: 0 0 24px; font-size: 24px; text-align: left; color: #e2e8f0;
 }
 .demo-title::before {
   content: ""; width: 5px; height: 22px; border-radius: 3px; background: #3370ff;
@@ -291,17 +289,20 @@ body { margin: 0; background: #f5f6f8; font-family: system-ui, -apple-system, sa
 .input-row { display: flex; gap: 12px; }
 .input-row input {
   flex: 1; padding: 16px 18px; font-size: 15px;
-  background: #fff; border: 1px solid #d3deef; border-radius: 10px; outline: none;
+  background: rgba(30, 41, 59, .6);
+  border: 1px solid rgba(148, 163, 184, .25); border-radius: 10px; outline: none;
+  color: #e2e8f0;
   transition: border-color .15s, box-shadow .15s;
 }
-.input-row input:focus { border-color: #3370ff; box-shadow: 0 0 0 3px rgba(51, 112, 255, .12); }
+.input-row input::placeholder { color: #64748b; }
+.input-row input:focus { border-color: #3370ff; box-shadow: 0 0 0 3px rgba(51, 112, 255, .22); }
 .input-row button {
   padding: 16px 40px; font-size: 15px; font-weight: 600; color: #fff; background: #3370ff;
   border: none; border-radius: 10px; cursor: pointer;
   transition: background .15s;
 }
 .input-row button:hover:not(:disabled) { background: #2a5fe0; }
-.input-row button:disabled { background: #a9c6ff; cursor: not-allowed; }
+.input-row button:disabled { background: #31497f; cursor: not-allowed; }
 
 /* ===== 页脚 ===== */
 .footer {
@@ -327,5 +328,9 @@ body { margin: 0; background: #f5f6f8; font-family: system-ui, -apple-system, sa
   .demo-title { font-size: 20px; }
   .input-row { flex-direction: column; }
   .input-row button { padding: 14px; }
+}
+@media (max-width: 480px) {
+  /* 特窄屏下格式卡改单列，避免文字挤压 */
+  .fmt-grid { grid-template-columns: 1fr; }
 }
 </style>
