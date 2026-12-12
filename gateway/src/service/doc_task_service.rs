@@ -3,13 +3,16 @@
 //! 同一 file_url 的转码结果按 URL 的 SHA-256 复用：产物文件名、复用键都是这个 hash，
 //! 调用方传 force=true 可跳过复用强制重转（文件原地更新后的刷新手段）。
 
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use sha2::{Digest, Sha256};
 use std::path::PathBuf;
 use std::sync::Arc;
 
 use crate::core::config_component::Doc;
 use crate::core::redis_component::RedisClient;
+use crate::domain::doc_task_dto::{
+    CreateTaskReqDto, CreateTaskRespDto, TaskStatusRespDto,
+};
 use crate::domain::result_enum::{
     CommonResult, ErrorCode, ErrorCodeConstants, doc_view_error_code_constants as doc_err,
 };
@@ -21,39 +24,6 @@ use crate::service::url_validator::{self, UrlError};
 pub type SvcError = (i32, String);
 
 type SvcResult<T> = Result<T, SvcError>;
-
-/// 创建任务请求体
-#[derive(Debug, Deserialize)]
-pub struct CreateTaskRequest {
-    /// 源文件 URL（http/https，扩展名须在白名单内）
-    pub file_url: String,
-    /// 可选，缺省从 URL 提取
-    #[serde(default)]
-    pub file_name: Option<String>,
-    /// 可选，true 时跳过复用强制重新转码（同 URL 文件原地更新后刷新用）
-    #[serde(default)]
-    pub force: bool,
-}
-
-/// 创建任务响应
-#[derive(Debug, Serialize)]
-pub struct CreateTaskData {
-    pub task_id: String,
-    pub status: String,
-    /// 命中已完成任务时直接签发的预览地址（带签名+过期）；新任务无此字段
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub preview_url: Option<String>,
-}
-
-/// 查询任务响应
-#[derive(Debug, Serialize)]
-pub struct TaskStatusData {
-    pub task_id: String,
-    pub status: String,
-    /// status=success 时签发的预览地址（带签名+过期）
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub preview_url: Option<String>,
-}
 
 /// worker 状态回写 JSON（契约见 worker/component/status_component.py）
 #[derive(Debug, Deserialize)]
@@ -82,7 +52,7 @@ impl DocTaskService {
     /// task_id，已完成则附带签发的 preview_url，不再重复下载转码。文件被原地
     /// 更新后，调用方传 force=true 强制重转并覆盖旧产物。
     /// 入队失败时把 DB 记录置为 failed（error_msg=入队失败）并返回 500。
-    pub async fn create_task(&self, req: CreateTaskRequest) -> SvcResult<CreateTaskData> {
+    pub async fn create_task(&self, req: CreateTaskReqDto) -> SvcResult<CreateTaskRespDto> {
         // 1. URL 校验（含 SSRF 防护与扩展名白名单）：保持在复用查找之前，
         //    收紧 allow_exts / SSRF 黑名单对命中缓存的请求同样生效
         let checked = url_validator::validate_with_dns(&req.file_url, &self.doc.allow_exts)
@@ -103,7 +73,7 @@ impl DocTaskService {
                     hit.status
                 );
                 let data = self.to_status_data(&hit)?;
-                return Ok(CreateTaskData {
+                return Ok(CreateTaskRespDto {
                     task_id: data.task_id,
                     status: data.status,
                     preview_url: data.preview_url,
@@ -136,7 +106,7 @@ impl DocTaskService {
             log::info!("直通任务创建即成功: ext={} task_id={} url_sha256={}", checked.file_ext, task_id, sha);
             let preview_url =
                 Some(self.preview_url_with_hint(&task_id, &checked.file_ext));
-            return Ok(CreateTaskData {
+            return Ok(CreateTaskRespDto {
                 task_id,
                 status: doc_task::status::SUCCESS.to_string(),
                 preview_url,
@@ -166,7 +136,7 @@ impl DocTaskService {
             return Err((ErrorCodeConstants::INTERNAL_SERVER_ERROR.code, msg));
         }
 
-        Ok(CreateTaskData {
+        Ok(CreateTaskRespDto {
             task_id,
             status: doc_task::status::PENDING.to_string(),
             preview_url: None,
@@ -174,7 +144,7 @@ impl DocTaskService {
     }
 
     /// 查询任务状态：DB 为主，非终态时读 Redis 补实时状态并惰性回写 DB
-    pub async fn query_task(&self, task_id: &str) -> SvcResult<TaskStatusData> {
+    pub async fn query_task(&self, task_id: &str) -> SvcResult<TaskStatusRespDto> {
         let model = self.repo.get_by_task_id(task_id).await.map_err(|e| {
             (ErrorCodeConstants::INTERNAL_SERVER_ERROR.code, format!("任务查询失败: {e}"))
         })?;
@@ -252,7 +222,7 @@ impl DocTaskService {
     }
 
     /// Model → 查询响应：failed 走错误信封，success 且有产物时签发预览地址
-    fn to_status_data(&self, model: &doc_task::Model) -> SvcResult<TaskStatusData> {
+    fn to_status_data(&self, model: &doc_task::Model) -> SvcResult<TaskStatusRespDto> {
         // 任务失败统一走错误信封（code != 0，msg=失败原因），不再占用 data.error_msg：
         // 调用方按顶层 code 分支即可，与"任务不存在"等其它错误的处理路径一致。
         // 失败原因以 DB/worker 回写的 error_msg 为准，为空时退回常量默认文案。
@@ -273,7 +243,7 @@ impl DocTaskService {
             None
         };
 
-        Ok(TaskStatusData {
+        Ok(TaskStatusRespDto {
             task_id: model.task_id.clone(),
             status: model.status.clone(),
             preview_url,

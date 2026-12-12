@@ -17,11 +17,12 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use crate::core::db_component::AppState;
+use crate::domain::doc_task_dto::{CreateTaskReqDto, TaskStatusRespDto};
 use crate::domain::result_enum::{
     CommonResult, ErrorCodeConstants, doc_view_error_code_constants as doc_err,
 };
 use crate::repository::doc_task::DocTaskRepository;
-use crate::service::doc_task_service::{CreateTaskRequest, DocTaskService, TaskStatusData};
+use crate::service::doc_task_service::DocTaskService;
 use crate::service::preview_sign_service::{self, VerifyError};
 
 /// 预览页模板路径：默认取进程 cwd 下的 static/preview.html（与 /static 静态路由同目录），
@@ -124,7 +125,7 @@ fn svc_error_response(code: i32, msg: String) -> Response {
 
 pub async fn create_task(
     State(state): State<AppState>,
-    body: Result<Json<CreateTaskRequest>, axum::extract::rejection::JsonRejection>,
+    body: Result<Json<CreateTaskReqDto>, axum::extract::rejection::JsonRejection>,
 ) -> Response {
     let service = make_service(&state);
 
@@ -136,16 +137,8 @@ pub async fn create_task(
             ErrorCodeConstants::BAD_REQUEST.code,
             format!("请求体不合法: {rej}"),
         )),
-        // CreateTaskData 直接序列化（命中复用时附带可选 preview_url）
-        Ok(Json(req)) => {
-            service
-                .create_task(CreateTaskRequest {
-                    file_url: req.file_url,
-                    file_name: req.file_name,
-                    force: req.force,
-                })
-                .await
-        }
+        // CreateTaskRespDto 直接序列化（命中复用时附带可选 preview_url）
+        Ok(Json(req)) => service.create_task(req).await,
     };
 
     match result {
@@ -572,9 +565,9 @@ fn content_type_for_artifact(path: &std::path::Path) -> &'static str {
     }
 }
 
-// TaskStatusData 的序列化结构已在 service 层定义，此处引用保持编译期检查
+// TaskStatusRespDto 的序列化结构已在 domain 层定义，此处引用保持编译期检查
 #[allow(dead_code)]
-fn _assert_serde(_: Arc<TaskStatusData>) {}
+fn _assert_serde(_: Arc<TaskStatusRespDto>) {}
 
 #[cfg(test)]
 mod tests {
