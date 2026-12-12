@@ -59,18 +59,18 @@ open "http://127.0.0.1:8094<preview_url>"
 
 ## 本地开发
 
+本地测试统一走 allinone 容器（gateway + worker 同容器，前端由镜像 view-builder 阶段从 view/ 源码烤入）：
+
 ```bash
-# gateway
-cd gateway && cargo run          # 默认读当前目录 config.yaml
+# 整链路 / 后端测试：重烤镜像并重启（gateway 8094，worker 8095）
+cd deployment/allinone
+./build.sh && ./restart.sh
 
-# worker
-cd worker && pip install -r requirements.txt && python main.py
-
-# view 前端（分离调试：vite dev + allinone 的 gateway:8094）
+# 前端迭代（分离调试：vite dev + allinone 的 gateway:8094，无需重烤镜像）
 cd view && npm install
 npm run dev                      # 首页 http://localhost:5173/?url=<文件地址>
                                  # /api /preview /static 由 vite proxy 转发到 gateway:8094，链路全程留在 5173
-./build.sh                       # 构建产物拷入 gateway/static/（/ 与 /preview 依赖它）
+./build.sh                       # 仅构建校验，产物拷入 gateway/static/
 ```
 
 ## 部署

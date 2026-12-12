@@ -35,14 +35,15 @@
 
 ## 本地开发速查
 
+本地测试统一走 allinone 容器（gateway + worker 同容器，前端由镜像 view-builder 阶段从 view/ 源码烤入）：
+
 ```bash
-cd view && npm install && ./build.sh   # 构建前端并拷入 gateway/static（首次必做，/preview 依赖它）
-./restart.sh          # 一键重启 gateway 并跟踪日志（./restart.sh stop 只停，./restart.sh log 只看日志）
-./stop.sh             # 停止 gateway
-cd worker && python main.py   # 启动转码 worker
+cd deployment/allinone
+./build.sh && ./restart.sh    # 改后端/整链路测试：重烤镜像并重启（gateway 8094，worker 8095）
+./log.sh                      # 跟踪容器日志；./stop.sh 停止
 ```
 
-开发日志在 `.dev-logs/`（gateway.log）。
+前端迭代不重烤镜像：`cd view && npm run dev`（vite 5173，`/api`、`/preview`、`/static` 由 proxy 转发到 allinone 的 gateway 8094，见上文分离调试）。`view/build.sh` 仅作前端构建校验与产物落 `gateway/static/`。
 
 ## 约定
 
