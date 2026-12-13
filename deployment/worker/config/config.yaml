@@ -21,7 +21,7 @@ office:
   pool_size: 2
   queue_timeout_secs: 60   # 排队等待转换槽位的上限，超过任务直接失败
   startup_timeout_secs: 15
-  task_timeout_secs: 300
+  task_timeout_secs: 300  # 单任务总预算：html 与 fods（行列标注）两趟 soffice 共用
   shutdown_grace_secs: 5
   validate_on_start: true
 

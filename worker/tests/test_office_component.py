@@ -1,4 +1,5 @@
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -13,6 +14,7 @@ from component.office_component import (
 )
 from config_factory import build_office_config
 from domain.errors import ConversionError
+from domain.sheet_grid import TableMeta
 
 # 1×1 透明 PNG 常量字节
 PNG_BYTES = (
@@ -49,6 +51,12 @@ class OfficeComponentTest(unittest.TestCase):
                 base / "a.xlsx", base / "out", base / "profile", target_format="html"
             )
         self.assertEqual(command[command.index("--convert-to") + 1], "html")
+        # fods = 行列结构提取的第二趟（flat ODS）
+        fods_command = component.build_command(
+            Path(directory) / "a.xlsx", Path(directory) / "out", Path(directory) / "profile",
+            target_format="fods",
+        )
+        self.assertEqual(fods_command[fods_command.index("--convert-to") + 1], "fods")
 
     def test_convert_forwards_output_name(self):
         # output_name（如 {url_sha256}.pdf）透传给 _convert_with_slot，由它决定最终文件名
@@ -155,8 +163,10 @@ class OfficeComponentTest(unittest.TestCase):
             self.assertIn("width=device-width", data)       # 移动端 viewport
             # 注入样式必须位于 LO 样式块之后（级联后写者胜出）
             self.assertLess(data.index("font-size:x-small"), data.index("font-size: 13px"))
-            # 单 sheet：不注入 tab 脚本
-            self.assertNotIn("<script>", data)
+            # 单 sheet：不注入 tab 脚本（唯一 <script> 是网格脚本）；无元数据节点
+            self.assertEqual(data.count("<script>"), 1)
+            self.assertIn("mdv-grid", data)
+            self.assertNotIn('id="mdv-sheet-meta"', data)
 
     def test_polish_multi_sheet_injects_tabs(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -180,3 +190,126 @@ class OfficeComponentTest(unittest.TestCase):
             self.assertIn("<script>", data)
             self.assertIn("mdv-tabs", data)
             self.assertIn('class="mdv-sheet-title"', data)
+
+    def test_polish_injects_sheet_meta_json_before_grid_script(self):
+        with tempfile.TemporaryDirectory() as directory:
+            html = Path(directory) / "t.html"
+            html.write_text(
+                '<html><head></head><body><table cellspacing="0">'
+                "<colgroup width='64'></colgroup><tr><td>1</td></tr></table></body></html>",
+                encoding="utf-8",
+            )
+            meta = TableMeta(
+                sheet_index=0, rows=[(4, 4)], cols=[(0, 1), (2, 2)], extra=0, verified=True
+            )
+            polish_html_artifact(html, sheet_meta=[meta])
+            data = html.read_text(encoding="utf-8")
+            self.assertIn('id="mdv-sheet-meta"', data)
+            self.assertIn('"rows":[[4,4]]', data)
+            self.assertIn('"cols":[[0,1],[2,2]]', data)
+            # 注入顺序即执行顺序：元数据先于网格脚本（tab 脚本单 sheet 不注入）
+            self.assertLess(data.index('id="mdv-sheet-meta"'), data.index("function colName"))
+
+
+class _FakeProcess:
+    """_spawn_locked 的替身：记录 communicate 收到的超时，可延迟可指定退出码。"""
+
+    def __init__(self, delay=0.0, returncode=0):
+        self._delay = delay
+        self.returncode = returncode
+        self.last_timeout = None
+
+    def communicate(self, timeout=None):
+        self.last_timeout = timeout
+        if self._delay:
+            time.sleep(self._delay)
+        return b"", b""
+
+
+# 最小 flat ODS：一个可见 sheet，A1 = "1"（命名空间与 domain/sheet_grid 一致）
+_MINI_FODS = (
+    '<?xml version="1.0" encoding="UTF-8"?>'
+    '<office:document xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" '
+    'xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" '
+    'xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" '
+    'xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" office:version="1.2">'
+    "<office:body><office:spreadsheet>"
+    '<table:table table:name="S1"><table:table-column/>'
+    '<table:table-row><table:table-cell office:value-type="string">'
+    "<text:p>1</text:p></table:table-cell></table:table-row></table:table>"
+    "</office:spreadsheet></office:body></office:document>"
+)
+_MINI_HTML = (
+    '<html><body><table cellspacing="0" border="0">'
+    '<colgroup width="64"></colgroup><tr><td>1</td></tr></table></body></html>'
+)
+
+
+class CollectSheetMetaTest(unittest.TestCase):
+    """第二趟 fods 采集：预算拆分与失败降级（不打真实 soffice）。"""
+
+    def _component(self) -> LibreOfficeComponent:
+        component = LibreOfficeComponent(build_office_config(validate_on_start=False))
+        component._running = True
+        return component
+
+    def test_uses_remaining_budget_and_aligns(self):
+        component = self._component()
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory)
+            (base / "t.fods").write_text(_MINI_FODS, encoding="utf-8")
+            html = base / "t.html"
+            html.write_text(_MINI_HTML, encoding="utf-8")
+            fods_run = _FakeProcess(delay=0.3)
+            with patch.object(component, "_spawn_locked", return_value=fods_run):
+                meta = component._collect_sheet_meta(
+                    base / "t.xlsx", base, base / "profile", {}, "t", html,
+                    time.monotonic() + 20,
+                )
+            # 第二趟只拿剩余预算（≈20s），不是完整 task_timeout_secs
+            self.assertGreater(fods_run.last_timeout, 15)
+            self.assertLessEqual(fods_run.last_timeout, 20)
+            self.assertIsNotNone(meta)
+            self.assertTrue(meta[0].verified)
+            self.assertEqual(meta[0].rows, [(1, 1)])
+            self.assertEqual(meta[0].cols, [(0, 1)])
+
+    def test_skips_when_budget_below_minimum(self):
+        component = self._component()
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory)
+            with patch.object(component, "_spawn_locked") as mocked:
+                meta = component._collect_sheet_meta(
+                    base / "t.xlsx", base, base / "profile", {}, "t",
+                    base / "t.html", time.monotonic() + 2,
+                )
+            mocked.assert_not_called()  # 预算不足，第二趟根本不发起
+            self.assertIsNone(meta)
+
+    def test_fods_conversion_failure_returns_none(self):
+        component = self._component()
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory)
+            html = base / "t.html"
+            html.write_text(_MINI_HTML, encoding="utf-8")
+            failed = _FakeProcess(returncode=1)
+            with patch.object(component, "_spawn_locked", return_value=failed):
+                meta = component._collect_sheet_meta(
+                    base / "t.xlsx", base, base / "profile", {}, "t", html,
+                    time.monotonic() + 60,
+                )
+            self.assertIsNone(meta)  # HTML 产物不受影响，页内退化为顺序编号
+
+    def test_missing_fods_file_returns_none(self):
+        component = self._component()
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory)
+            html = base / "t.html"
+            html.write_text(_MINI_HTML, encoding="utf-8")
+            ok = _FakeProcess()  # 退出码 0 但 fods 没落盘
+            with patch.object(component, "_spawn_locked", return_value=ok):
+                meta = component._collect_sheet_meta(
+                    base / "t.xlsx", base, base / "profile", {}, "t", html,
+                    time.monotonic() + 60,
+                )
+            self.assertIsNone(meta)

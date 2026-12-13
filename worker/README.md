@@ -37,7 +37,7 @@ worker/
 ├── main.py                 # python main.py 入口
 ├── application.py          # 组件装配与生命周期
 ├── config.py               # 类型化 YAML 配置（所有键必填、无代码默认值，缺失启动报错）
-├── domain/                 # TranscodeTask、文件类型规则、异常
+├── domain/                 # TranscodeTask、文件类型规则、表格行列标注规则、异常
 ├── converter/              # BaseConverter、工厂、PDF/LibreOffice 实现
 ├── service/                # 下载→校验→转换→状态回写的任务编排；HTTP 直转编排
 ├── job/                    # Redis 队列消费者
@@ -62,12 +62,19 @@ worker/
 |--------|----------|
 | pdf | 直通（魔数校验后复制为产物文件名） |
 | ofd | 直通（zip 魔数校验后原样落盘 `.ofd`；前端 cnofd 阅读器渲染，参考 kkFileView。仅队列链路：HTTP 直转不支持 ofd） |
-| xls/xlsx/et | `soffice --headless --convert-to html`（HTML 保合并/颜色/边框/列宽；转 PDF 受打印分页影响版式易乱）。队列链路图片 sidecar 移入 `output_dir/assets/{url_sha256}/` 并把 src 重写为 `/api/doc/asset/{sha}/imgN.png` 外链（gateway 静态下发，sha 即能力令牌不走验签）；HTTP 直转内联为 data URI 保持单文件自包含 |
+| xls/xlsx/et | `soffice --headless --convert-to html`（HTML 保合并/颜色/边框/列宽；转 PDF 受打印分页影响版式易乱）。产物注入 WPS/Excel 式行列标头（第二趟 `--convert-to fods` 取结构对齐真实坐标，见下文「行列标头」）。队列链路图片 sidecar 移入 `output_dir/assets/{url_sha256}/` 并把 src 重写为 `/api/doc/asset/{sha}/imgN.png` 外链（gateway 静态下发，sha 即能力令牌不走验签）；HTTP 直转内联为 data URI 保持单文件自包含 |
 | doc/docx/ppt/pptx/wps/dps | `soffice --headless --convert-to pdf`（wps/dps 为金山 WPS 文字/演示，et 为 WPS 表格） |
 | 其他 | 失败（error_code=1000700002 文档格式不支持） |
 
 关键细节（结合 kkFileView 经验）：
 
+- 行列标头（xls/xlsx/et）：HTML 产物注入 A/B/C 列标与真实行号（WPS/Excel 风格网格，
+  列标行/行号列冻结、列宽严格按 Excel）。做法：同一任务内再跑一趟
+  `soffice --convert-to fods`（flat ODS，xls/xlsx/et 同路径），`domain/sheet_grid.py`
+  解析隐藏行列与内容坐标，与 HTML 的 `<table>` 按内容对齐后内嵌 JSON，页内 JS 建表头。
+  两趟 soffice **共用 `task_timeout_secs` 一份预算**（第二趟只拿剩余，预算不足即跳过）；
+  元数据任何失败只退化为顺序编号，不影响交付。详细算法见
+  [docs/04-Excel-HTML预览-实现方案.md](../docs/04-Excel-HTML预览-实现方案.md)
 - 产物命名：payload 带 `url_sha256` 时按 hash 命名（`{output_dir}/{url_sha256}.{pdf|html}`，gateway 据此跨任务复用产物；扩展名按源类型分派，xls/xlsx → `.html`）；旧 gateway 的 payload 不带时按 `{task_id}.{pdf|html}`
 - 暂存文件与 LibreOffice 中间产物始终按 task_id 命名（`.{task_id}.{pdf|html}.tmp`），同 URL 任务并发时互不干扰
 - Worker 启动时执行 `soffice --headless --version`，不可用则快速失败

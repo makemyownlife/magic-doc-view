@@ -79,6 +79,54 @@ LibreOffice 转 PDF 走的是**打印布局**：宽表按纸张宽度被切碎�
 - `PreviewPage.vue`：`frameSrc` 分叉——html → 流式地址直嵌，`@load` 即关 loading
   （图片随文档/并行加载）；pdf → 原 pdf.js 路径 + `hookViewerReady` 不变
 
+## 行列标头（真实坐标对齐）
+
+预览页要像 WPS/Excel：顶部列标 A、B、C…、左侧行号 1、2、3…，且与源文件真实坐标
+一致（数据从 C5 开始就标 C5，隐藏行列照 Excel 跳号）。
+
+**为什么不能直接从 HTML 数出来**（已读 LO 源码核实，`ScExportBase::GetDataArea` +
+`ScTable::GetDataStart`）：LO 导出的 `<table>` 起点 = `GetDataStart`（内容、批注、
+可见格式三者取最小行列，**只有填充色/边框的空格也会把起点往外拉**），再跳过开头的
+隐藏行/列；终点 = 打印区域（含图片）；隐藏行、隐藏列、隐藏工作表整体跳过。HTML 自身
+不带坐标，且 LO 命令行一次只接受一个 `--convert-to`。
+
+```text
+同一任务、同一槽位、同一 task_timeout_secs 预算：
+  ① soffice --convert-to html                （产物）
+  ② soffice --convert-to fods                （flat ODS = LO 自己的文档模型，同 profile 秒级）
+  ③ domain/sheet_grid.py  解析 fods + 扫描 html → 按内容对齐 → 行号/列标 RLE（JSON）
+  ④ polish_html_artifact  注入 JSON + 建表头 JS + 网格 CSS
+页内 JS：建 <thead>（角格 + 列标）、每行行首插行号 <th>、按 rowspan/colspan 占位补齐空格；
+取不到元数据 → 顺序编号兜底；转码本身不失败
+```
+
+要点：
+
+- **fods 结构**（对照 LO 26.8 实测）：隐藏 sheet 经表样式
+  `style:table-properties[@table:display=false]` 标注；隐藏行/列写
+  `table:visibility="collapse"`（筛选隐藏为 `filter`）；尾部空行列以
+  `number-*-repeated` 大数收尾（解析只做游标算术不物化）；流式解析（iterparse +
+  读完即 clear），图片 base64 等大子树内存有界，超 256MB 放弃对齐
+- **对齐算法**（`domain/sheet_grid.py`）：HTML 首个非空文本格 ↔ FODS 首个"可见行 ×
+  可见列非空文本"行中同文本的格（重复文本逐个当候选），起点 = 各自往回数等量可见
+  行/列——不必复刻"可见格式也算"的启发式。校验 = 范围覆盖 sheet 全部可见内容 +
+  HTML 首部每格文本与 FODS 映射位置一致（HTML ⊆ FODS，图形覆盖格不误杀）
+- **兜底链**：校验通过（真实坐标）→ 失配退内容最小坐标（不标 verified，日志
+  `sheet 元数据 … verified=` 可查）→ 无法对齐/无 colgroup/表多于 sheet → 顺序编号
+- **元数据形状**：`<script type="application/json" id="mdv-sheet-meta">`，数字-only
+  RLE：`{"v":1,"tables":[{"rows":[[4,4]],"cols":[[0,1],[2,2]],"extra":0},null]}`；
+  rows 为 1 基 Excel 行号、cols 为 0 基列号，`extra` = rowspan 越过末行的幽灵行数
+- **列宽严格化**：LO 每列都有正 `<colgroup width>`（px，即 Excel 列宽）时 JS 挂
+  `mdv-fixed`（`table-layout: fixed`）——auto 布局下浏览器会按内容拉宽列、列宽就
+  不再对应 Excel；fixed 下长内容用 `overflow-wrap: anywhere` 折行不裁剪。
+  行高：`padding: 0 4px` + `line-height: 1.3` 后 LO 的 `height="17"` 成为实际行高
+  （此前被 padding/行高撑到约 1.6 倍）
+- **冻结**：列标行 `position: sticky; top: 0`、行号列 `sticky; left: 0`，层级
+  角格(4) > 列标(3) > 行号(2)；打印时取消 sticky 并隐藏 tab 条
+- 元数据采集放在图片内联/外链**之前**（此时 HTML 还没有 base64，扫描最省）；
+  `.fods` 只存在于 task_dir，随现有 rmtree 清理
+- 旧产物保持旧样式（产物是转码时一次性注入的）；调用方 `force: true` 重转即刷新
+
 ## 踩过的坑
 
 1. **`<p><center>` 自动闭合**：LO 导航结构是 `<p><center><a>…`，`<center>` 是块级
@@ -89,6 +137,12 @@ LibreOffice 转 PDF 走的是**打印布局**：宽表按纸张宽度被切碎�
    计数器而非 subn 返回值
 3. **XHTML 过滤器不可用**：`--convert-to "xhtml:Xhtml Calc"` 存储失败（IO Parameter
    错误），用默认 `html`（Calc 解析到 "HTML (StarCalc)"）
+4. **`table:style-name` 是 table 命名空间**：`table:table` 元素上的样式引用是
+   `table:style-name`，与 `style:style` 元素自身的 `style:name` 是两回事；且
+   automatic-styles 区子元素结束即被 clear，隐藏 sheet 判定（display=false）必须在
+   `style:table-properties` 的结束事件做（父节点 style:style 结束时属性已没了）
+5. **列/格游标必须分开**：`table:table-column` 定义（含尾部大 repeat）与行内单元格
+   各自独立计数；单元格游标每行归零。混用一处，列标整体错 16384
 
 ## 混部窗口（部署注意）
 
