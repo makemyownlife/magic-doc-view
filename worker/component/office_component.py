@@ -84,8 +84,9 @@ body.mdv-with-tabs { padding-bottom: 48px; }
 a { color: #409eff; }
 comment { display: none; }
 /* ---- 表格网格（WPS/Excel 风格）：页内 JS 挂上 mdv-grid 后接管；无 JS 时以上
-   基础规则兜底。mdv-fixed = 列宽严格按 LO 的 <colgroup width>（即 Excel 列宽），
-   table-layout: fixed 下浏览器不再按内容拉宽列，长内容折行不裁剪 ---- */
+   基础规则兜底（居中卡片）。mdv-fixed = 列宽严格按 LO 的 <colgroup width>
+   （即 Excel 列宽），table-layout: fixed 下浏览器不再按内容拉宽列，长内容
+   折行不裁剪 ---- */
 table.mdv-grid { margin: 16px auto; }
 table.mdv-grid.mdv-fixed { table-layout: fixed; width: auto; }
 table.mdv-grid td { padding: 0 4px; line-height: 1.3; border: 1px solid #d4d7de; overflow-wrap: anywhere; word-break: break-word; }
@@ -94,9 +95,17 @@ table.mdv-grid th { background: #f3f4f6; color: #4b5057; font-size: 12px; font-w
 table.mdv-grid thead th { position: sticky; top: 0; z-index: 3; }
 table.mdv-grid th.mdv-rowh { position: sticky; left: 0; z-index: 2; min-width: 40px; }
 table.mdv-grid thead th.mdv-corner { left: 0; z-index: 4; }
+/* JS 建完表头后给 body 挂 mdv-grid-on：网格贴左上角（Excel 式），不再居中卡片；
+   仅保留 8px 呼吸边。单 sheet 的空导航块一并收掉，sheet 标题同步左对齐 */
+body.mdv-grid-on { padding: 8px; }
+body.mdv-grid-on.mdv-with-tabs { padding-bottom: 56px; }
+body.mdv-grid-on table.mdv-grid { margin: 0; }
+body.mdv-grid-on .mdv-sheet-title { max-width: none; margin: 4px 2px 8px; text-align: left; }
+body.mdv-grid-on .mdv-nav { display: none; }
 @media print {
   table.mdv-grid thead th, table.mdv-grid th.mdv-rowh { position: static; }
   table.mdv-grid { box-shadow: none; margin: 0; }
+  body.mdv-grid-on { padding: 0; }
   .mdv-tabs { display: none; }
   body.mdv-with-tabs { padding-bottom: 0; }
 }
@@ -180,6 +189,7 @@ _GRID_JS = """
   }
 
   var tables = document.querySelectorAll('table');
+  var touched = false;
   for (var t = 0; t < tables.length; t++) {
     var table = tables[t];
     if (table.tHead || table.closest('td, th')) continue;  // 已处理 / 嵌套表
@@ -289,7 +299,10 @@ _GRID_JS = """
     var fixed = widths.length > 0;
     for (i = 0; i < widths.length; i++) if (!(widths[i] > 0)) fixed = false;
     if (fixed) table.className += ' mdv-fixed';
+    touched = true;
   }
+  // 网格生效才切换到贴角布局（CSS 侧 body.mdv-grid-on），无表格时保持居中卡片
+  if (touched) document.body.className += ' mdv-grid-on';
 })();
 """
 

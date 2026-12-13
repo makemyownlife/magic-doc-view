@@ -69,7 +69,7 @@ worker/
 关键细节（结合 kkFileView 经验）：
 
 - 行列标头（xls/xlsx/et）：HTML 产物注入 A/B/C 列标与真实行号（WPS/Excel 风格网格，
-  列标行/行号列冻结、列宽严格按 Excel）。做法：同一任务内再跑一趟
+  列标行/行号列冻结、列宽严格按 Excel、网格贴左上角对齐）。做法：同一任务内再跑一趟
   `soffice --convert-to fods`（flat ODS，xls/xlsx/et 同路径），`domain/sheet_grid.py`
   解析隐藏行列与内容坐标，与 HTML 的 `<table>` 按内容对齐后内嵌 JSON，页内 JS 建表头。
   两趟 soffice **共用 `task_timeout_secs` 一份预算**（第二趟只拿剩余，预算不足即跳过）；

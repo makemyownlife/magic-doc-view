@@ -123,6 +123,8 @@ LibreOffice 转 PDF 走的是**打印布局**：宽表按纸张宽度被切碎�
   （此前被 padding/行高撑到约 1.6 倍）
 - **冻结**：列标行 `position: sticky; top: 0`、行号列 `sticky; left: 0`，层级
   角格(4) > 列标(3) > 行号(2)；打印时取消 sticky 并隐藏 tab 条
+- **贴角布局**：网格生效后 body 挂 `mdv-grid-on`，表格 `margin: 0` 贴左上角
+  （Excel 式），不再是居中卡片；单 sheet 的空导航块一并收掉，sheet 标题左对齐
 - 元数据采集放在图片内联/外链**之前**（此时 HTML 还没有 base64，扫描最省）；
   `.fods` 只存在于 task_dir，随现有 rmtree 清理
 - 旧产物保持旧样式（产物是转码时一次性注入的）；调用方 `force: true` 重转即刷新
