@@ -1,0 +1,45 @@
+version: '3.3'
+
+services:
+  minio:
+    image: ${MINIO_IMAGE:-alpine/minio:RELEASE.2025-10-15T17-29-55Z}
+    # 容器名必须叫 minio：应用侧按容器名访问对象存储（docview-shared 网络内）
+    container_name: minio
+    restart: unless-stopped
+
+    environment:
+      - TZ=Asia/Shanghai
+      # root 账号（MinIO 现行命名；老版本用 MINIO_ACCESS_KEY/MINIO_SECRET_KEY）
+      - MINIO_ROOT_USER=${MINIO_ROOT_USER:-minioadmin}
+      - MINIO_ROOT_PASSWORD=${MINIO_ROOT_PASSWORD:-minioadmin}
+
+    # S3 API 监听 9000，控制台监听 9001
+    command: ["server", "/data", "--console-address", ":9001"]
+
+    ports:
+      - "${MINIO_PORT:-9000}:9000"
+      - "${MINIO_CONSOLE_PORT:-9001}:9001"
+
+    volumes:
+      # 数据目录（对象实体 + 元数据都在这里）；存量服务器迁移时在 .env 里指向既有数据卷
+      - ${MINIO_DATA_DIR:-./data}:/data
+      # 配置目录（证书、区域配置等）
+      - ${MINIO_CONFIG_DIR:-./config}:/root/.minio
+
+    networks:
+      - docview-shared
+
+    healthcheck:
+      # 镜像自带的探活工具不一（官方镜像有 mc/curl，alpine 版只有 wget）：
+      # 依次尝试，任意一种成功即视为健康
+      test: ["CMD-SHELL", "mc ready local >/dev/null 2>&1 || curl -fsS http://127.0.0.1:9000/minio/health/live >/dev/null 2>&1 || wget -q -O /dev/null http://127.0.0.1:9000/minio/health/live"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+
+# 网络定义：与 gateway / worker 共用 docview-shared
+networks:
+  docview-shared:
+    name: docview-shared
+    driver: bridge
