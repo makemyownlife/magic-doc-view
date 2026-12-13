@@ -22,7 +22,9 @@ ODF_NS = (
     'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" '
     'xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" '
     'xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" '
-    'xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0"'
+    'xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" '
+    'xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" '
+    'xmlns:chart="urn:oasis:names:tc:opendocument:xmlns:chart:1.0"'
 )
 
 
@@ -184,6 +186,43 @@ class ParseFodsTest(unittest.TestCase):
         self.assertEqual(sheet.first_rows[1], {0: "d1"})
         self.assertEqual(sheet.first_nonempty_visible_row(), 0)
 
+    def test_nested_table_in_chart_cell_is_not_a_sheet(self):
+        """图表/OLE 对象内部会带一张 <table:table>（LO 图表的 local-table）：
+        它不是工作表，不能顶掉当前 sheet，也不能把行/列游标带偏。"""
+        chart_table = (
+            '<table:table table:name="local-table">'
+            "<table:table-column/>"
+            "<table:table-row>" + cell("图表数据") + "</table:table-row>"
+            "<table:table-row>" + cell("更多数据") + "</table:table-row>"
+            "</table:table>"
+        )
+        chart_cell = (
+            "<table:table-cell>"
+            "<draw:frame><chart:chart>" + chart_table + "</chart:chart></draw:frame>"
+            "</table:table-cell>"
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            path = write(directory, "a.fods", fods_doc(
+                '<table:table table:name="S1">'
+                "<table:table-column/>"
+                "<table:table-row>" + cell("A1") + "</table:table-row>"
+                "<table:table-row>" + chart_cell + "</table:table-row>"
+                "<table:table-row>" + cell("A3") + "</table:table-row>"
+                "</table:table>"
+                '<table:table table:name="S2">'
+                "<table:table-column/>"
+                "<table:table-row>" + cell("B1") + "</table:table-row>"
+                "</table:table>"))
+            sheets = parse_fods(path)
+        self.assertEqual([s.name for s in sheets], ["S1", "S2"])
+        # 图表格所在的行仍占一行号：A3 落在第 3 行（0 基 2）
+        self.assertEqual(sorted(sheets[0].first_rows), [0, 2])
+        self.assertEqual(sheets[0].first_rows[2], {0: "A3"})
+        # 图表内部数据不混进 sheet
+        texts = [t for row in sheets[0].first_rows.values() for t in row.values()]
+        self.assertNotIn("图表数据", texts)
+        self.assertNotIn("更多数据", texts)
+
 
 class ScanHtmlTablesTest(unittest.TestCase):
     def test_lo_style_table_structure(self):
@@ -319,6 +358,47 @@ class BuildSheetMetaTest(unittest.TestCase):
         self.assertTrue(metas[1].verified)
         # 隐藏工作表不占表位
         self.assertTrue(all(m.sheet_index in (0, 1) for m in metas))
+
+    def test_chart_sheet_does_not_shift_following_tables(self):
+        """首张 sheet 内嵌图表（LO 图表自带一张 internal table）：
+        表↔sheet 的对应不能被它顶掉，第二张表仍对齐到第二张 sheet。"""
+        chart_table = (
+            '<table:table table:name="local-table">'
+            "<table:table-column/>"
+            "<table:table-row>" + cell("图表数据") + "</table:table-row>"
+            "</table:table>"
+        )
+        fods = fods_doc(
+            '<table:table table:name="S1">'
+            "<table:table-column/>"
+            "<table:table-row>" + cell("A1") + "</table:table-row>"
+            "<table:table-row><table:table-cell><draw:frame><chart:chart>"
+            + chart_table
+            + "</chart:chart></draw:frame></table:table-cell></table:table-row>"
+            "<table:table-row>" + cell("A3") + "</table:table-row>"
+            "</table:table>"
+            '<table:table table:name="S2">'
+            "<table:table-column/>"
+            "<table:table-row>" + cell("B1") + "</table:table-row>"
+            "</table:table>")
+        html = """<html><body>
+<table cellspacing="0"><colgroup width="64"></colgroup>
+<tr><td>A1</td></tr><tr><td><br></td></tr><tr><td>A3</td></tr></table>
+<table cellspacing="0"><colgroup width="64"></colgroup>
+<tr><td>B1</td></tr></table>
+</body></html>"""
+        with tempfile.TemporaryDirectory() as directory:
+            metas = build_sheet_meta(
+                scan_html_tables(write(directory, "a.html", html)),
+                parse_fods(write(directory, "a.fods", fods)),
+            )
+        self.assertEqual(len(metas), 2)
+        self.assertEqual(metas[0].rows, [(1, 3)])
+        self.assertEqual(metas[0].sheet_index, 0)
+        self.assertTrue(metas[0].verified)
+        self.assertEqual(metas[1].rows, [(1, 1)])
+        self.assertEqual(metas[1].sheet_index, 1)
+        self.assertTrue(metas[1].verified)
 
     def test_format_pulled_origin_above_content(self):
         """只有 D1 有可见格式、内容在 A5：LO 从 A1 导出（格式拉高起点），

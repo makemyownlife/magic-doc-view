@@ -76,6 +76,7 @@ def _q(prefix: str, local: str) -> str:
 
 
 _TABLE_TAG = _q("table", "table")
+_SPREADSHEET_TAG = _q("office", "spreadsheet")
 _ROW_TAG = _q("table", "table-row")
 _CELL_TAG = _q("table", "table-cell")
 _COVERED_TAG = _q("table", "covered-table-cell")
@@ -353,6 +354,7 @@ def parse_fods(path: Path, *, text_row_limit: int = TEXT_ROW_LIMIT) -> List[Shee
     stack: List[ET.Element] = []
     cur: Optional[SheetInfo] = None
     in_auto_styles = False
+    nested_tables = 0  # 非工作表的嵌套 table:table 深度（图表/OLE 内部数据表）
     row_cursor = 0  # 行游标（跨行累计）
     col_def_cursor = 0  # 列定义游标（table:table-column，与行内单元格相互独立）
     cell_cursor = 0  # 行内单元格游标（每行归零）
@@ -362,16 +364,23 @@ def parse_fods(path: Path, *, text_row_limit: int = TEXT_ROW_LIMIT) -> List[Shee
         tag = elem.tag
         if event == "start":
             if tag == _TABLE_TAG:
-                cur = SheetInfo(
-                    name=elem.get(_Q_NAME, ""),
-                    style=elem.get(_Q_STYLE_NAME, ""),
-                    # LO 实际经表样式标隐藏（taN + table:display="false"），
-                    # 直接属性写法一并兼容
-                    hidden=elem.get(_Q_DISPLAY) == "false",
-                )
-                sheets.append(cur)
-                row_cursor = col_def_cursor = cell_cursor = 0
-                row_cells = []
+                # 只有 office:spreadsheet 的直接子元素才是工作表；嵌套的
+                # table:table（图表/OLE 对象内部的数据表）不是 sheet，整体跳过，
+                # 否则它会顶掉当前 sheet、把后续行列号全带偏。
+                parent = stack[-1] if stack else None
+                if parent is not None and parent.tag == _SPREADSHEET_TAG:
+                    cur = SheetInfo(
+                        name=elem.get(_Q_NAME, ""),
+                        style=elem.get(_Q_STYLE_NAME, ""),
+                        # LO 实际经表样式标隐藏（taN + table:display="false"），
+                        # 直接属性写法一并兼容
+                        hidden=elem.get(_Q_DISPLAY) == "false",
+                    )
+                    sheets.append(cur)
+                    row_cursor = col_def_cursor = cell_cursor = 0
+                    row_cells = []
+                else:
+                    nested_tables += 1
             elif tag == _AUTOSTYLES_TAG:
                 in_auto_styles = True
             stack.append(elem)
@@ -392,6 +401,11 @@ def parse_fods(path: Path, *, text_row_limit: int = TEXT_ROW_LIMIT) -> List[Shee
             continue
 
         if tag == _TABLE_TAG:
+            if nested_tables > 0:
+                # 嵌套表结束：不碰当前 sheet
+                nested_tables -= 1
+                elem.clear()
+                continue
             if cur is not None:
                 if cur.style and cur.style in hidden_table_styles:
                     cur.hidden = True
@@ -408,11 +422,16 @@ def parse_fods(path: Path, *, text_row_limit: int = TEXT_ROW_LIMIT) -> List[Shee
         if tag == _COLUMN_TAG:
             # 列可能嵌在 table-header-columns / table-column-group 里，按文档序统一计数
             repeat = _repeat(elem, _Q_COLS_REPEATED)
-            if _is_hidden(elem):
-                cur.hidden_cols.append((col_def_cursor, repeat))
-            col_def_cursor += repeat
+            if not nested_tables:
+                if _is_hidden(elem):
+                    cur.hidden_cols.append((col_def_cursor, repeat))
+                col_def_cursor += repeat
             elem.clear()
         elif tag == _ROW_TAG:
+            if nested_tables:
+                # 嵌套表（图表内部）的行不计入 sheet，只丢内存
+                elem.clear()
+                continue
             repeat = _repeat(elem, _Q_ROWS_REPEATED)
             hidden = _is_hidden(elem)
             if row_cells:
@@ -428,11 +447,12 @@ def parse_fods(path: Path, *, text_row_limit: int = TEXT_ROW_LIMIT) -> List[Shee
                 del stack[-1][:]
         elif tag in (_CELL_TAG, _COVERED_TAG):
             repeat = _repeat(elem, _Q_COLS_REPEATED)
-            if tag == _CELL_TAG and _cell_has_content(elem):
+            if tag == _CELL_TAG and not nested_tables and _cell_has_content(elem):
                 text = _cell_text(elem)
                 # 内容格的 repeat 都是有限小值，逐格展开
                 row_cells.extend((cell_cursor + k, text) for k in range(repeat))
-            cell_cursor += repeat
+            if not nested_tables:
+                cell_cursor += repeat
             elem.clear()
         elif tag in _CLEAR_TAGS or tag.startswith(_DRAW_NS):
             elem.clear()

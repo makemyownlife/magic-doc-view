@@ -145,6 +145,11 @@ LibreOffice 转 PDF 走的是**打印布局**：宽表按纸张宽度被切碎�
    `style:table-properties` 的结束事件做（父节点 style:style 结束时属性已没了）
 5. **列/格游标必须分开**：`table:table-column` 定义（含尾部大 repeat）与行内单元格
    各自独立计数；单元格游标每行归零。混用一处，列标整体错 16384
+6. **FODS 里的嵌套 `table:table` 不是工作表**：含图表的工作表，FODS 会在图表对象
+   内部再写一张 `<table:table table:name="local-table">`（图表自带的数据表）。若把
+   任何 `table:table` 都当工作表，它会顶掉当前 sheet——该 sheet 之后的行全部
+   记到它头上，且「表 ↔ sheet」对应整体错位一格（表现为 verified=False、退化为
+   顺序编号）。只认 `office:spreadsheet` 的直接子元素为工作表，嵌套表整体跳过
 
 ## 混部窗口（部署注意）
 
