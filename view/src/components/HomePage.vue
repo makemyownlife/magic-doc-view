@@ -26,14 +26,24 @@ const STEPS = [
   { icon: 'shield', title: '签发预览地址', desc: 'gateway 验签下发，前端 pdf.js 流式渲染' },
 ]
 
-// Hero 右侧悬浮的格式徽章（模拟"任意格式进来，预览页出去"）
+// Hero 右侧窗口上的格式标签（收在一条 dock 上，贴住窗口右缘，不再散落）
+// 每枚标签配一枚区分性图标：文档/表格/演示/版式各不同，避免一排同款图标看着重复
 const BADGES = [
-  { label: 'DOCX', cls: 'badge-blue' },
-  { label: 'XLSX', cls: 'badge-green' },
-  { label: 'PPTX', cls: 'badge-orange' },
-  { label: 'PDF', cls: 'badge-red' },
-  { label: 'OFD', cls: 'badge-violet' },
+  { label: 'DOCX', cls: 'badge-blue', icon: 'doc' },
+  { label: 'XLSX', cls: 'badge-green', icon: 'sheet' },
+  { label: 'PPTX', cls: 'badge-orange', icon: 'slide' },
+  { label: 'PDF', cls: 'badge-red', icon: 'pdf' },
+  { label: 'OFD', cls: 'badge-violet', icon: 'ofd' },
 ]
+
+// 标签图标（viewBox 0 0 24 24，stroke 用 currentColor）
+const CHIP_ICONS: Record<string, string> = {
+  doc: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M8.5 13h7M8.5 16.5h4.5"/>',
+  sheet: '<rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M3.5 9.5h17M3.5 14.5h17M9.5 9.5v10"/>',
+  slide: '<rect x="3.5" y="4.5" width="17" height="11" rx="2"/><path d="M12 15.5v4M8.5 19.5h7"/>',
+  pdf: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M8 17c2.2-3 3.3-4.5 4-4.5.9 0 .9 1.6 0 2.2-.9.6-2.4.5-4 2.3"/>',
+  ofd: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><circle cx="12" cy="14.5" r="2.5"/>',
+}
 
 onMounted(() => {
   // ?url= 收敛到预览页一站式模式（preview.html?url=…），本页只做跳转
@@ -92,7 +102,7 @@ function openPreviewDemo() {
           </div>
         </div>
 
-        <!-- 右侧图形：仿预览窗口（pdf.js 工具栏 + 文档页 + 悬浮格式徽章），纯 CSS/SVG -->
+        <!-- 右侧图形：仿预览窗口（浏览器头 + pdf.js 工具栏 + 文档页）+ 贴住窗口右缘的格式 dock -->
         <div class="hero-visual" aria-hidden="true">
           <div class="mock-window">
             <div class="mock-head">
@@ -102,7 +112,27 @@ function openPreviewDemo() {
               <span class="mock-url">magic-doc-view/preview</span>
             </div>
             <div class="mock-toolbar">
-              <i v-for="n in 5" :key="n" class="tb-btn"></i>
+              <span class="tb-ic">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M5 12h14M12 5l-7 7 7 7" />
+                </svg>
+              </span>
+              <span class="tb-ic">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M19 12H5M12 5l7 7-7 7" />
+                </svg>
+              </span>
+              <span class="tb-ic">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                  <circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" />
+                </svg>
+              </span>
+              <span class="tb-ic">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M12 3v12M8 11l4 4 4-4M5 19h14" />
+                </svg>
+              </span>
+              <span class="tb-sep"></span>
               <span class="tb-pages">3 / 12</span>
             </div>
             <div class="mock-page">
@@ -110,13 +140,20 @@ function openPreviewDemo() {
               <i class="ln" style="width: 88%"></i>
               <i class="ln" style="width: 94%"></i>
               <i class="ln" style="width: 72%"></i>
-              <i class="ln ln-gap"></i>
+              <div class="mock-table"><span class="mt-head"></span></div>
               <i class="ln" style="width: 90%"></i>
-              <i class="ln" style="width: 60%"></i>
+              <i class="ln" style="width: 58%"></i>
               <i class="ln ln-img"></i>
             </div>
           </div>
-          <i v-for="b in BADGES" :key="b.label" class="float-badge" :class="b.cls">{{ b.label }}</i>
+
+          <!-- 格式 dock：整列贴在窗口右侧沟槽里，每枚标签自带区分性图标 -->
+          <div class="fmt-dock">
+            <span v-for="b in BADGES" :key="b.label" class="fmt-chip" :class="b.cls">
+              <svg class="chip-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" v-html="CHIP_ICONS[b.icon]" />
+              {{ b.label }}
+            </span>
+          </div>
         </div>
       </div>
     </header>
@@ -259,7 +296,7 @@ body { margin: 0; background: #f4f7fc; font-family: system-ui, -apple-system, sa
 .hero-inner {
   position: relative; z-index: 1;
   display: grid; grid-template-columns: 1.05fr .95fr; gap: 48px;
-  max-width: 1080px; margin: 0 auto; align-items: center;
+  max-width: 1140px; margin: 0 auto; align-items: center;
   text-align: left;
 }
 .hero-copy { text-align: left; }
@@ -284,8 +321,9 @@ body { margin: 0; background: #f4f7fc; font-family: system-ui, -apple-system, sa
 .btn-primary { color: #fff; background: linear-gradient(135deg, #3370ff 0%, #2a5fe0 100%); font-weight: 600; box-shadow: 0 8px 24px rgba(51, 112, 255, .3); }
 .btn-ghost { color: #334155; background: #fff; border: 1px solid #cbd5e1; box-shadow: 0 2px 8px rgba(15, 23, 42, .06); }
 
-/* Hero 右侧：预览窗口 mockup + 悬浮格式徽章 */
-.hero-visual { position: relative; }
+/* Hero 右侧：预览窗口 mockup + 右侧一列格式标签
+   右侧留出 104px 沟槽给 dock，标签整列贴在窗口外侧，不压住窗口内容 */
+.hero-visual { position: relative; padding-right: 104px; }
 .mock-window {
   border: 1px solid rgba(148, 163, 184, .35);
   background: #fff;
@@ -307,16 +345,21 @@ body { margin: 0; background: #f4f7fc; font-family: system-ui, -apple-system, sa
 .dot-r { background: #ff5f57; }
 .dot-y { background: #febc2e; }
 .dot-g { background: #28c840; }
-/* 仿 pdf.js 工具栏：一排小按钮 + 页码 */
+/* 仿 pdf.js 工具栏：几个真实感的小图标 + 页码 */
 .mock-toolbar {
-  display: flex; align-items: center; gap: 6px;
-  padding: 8px 14px;
+  display: flex; align-items: center; gap: 4px;
+  padding: 7px 14px;
   background: #f8fafc;
   border-bottom: 1px solid #eef2f7;
 }
-.tb-btn { width: 22px; height: 8px; border-radius: 4px; background: #e2e8f0; }
+.tb-ic {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 22px; height: 22px; border-radius: 6px; color: #94a3b8;
+}
+.tb-ic svg { width: 14px; height: 14px; }
+.tb-sep { width: 1px; height: 14px; margin: 0 6px; background: #e2e8f0; }
 .tb-pages { margin-left: auto; font-size: 11px; color: #94a3b8; font-family: ui-monospace, monospace; }
-/* 文档页：标题行 + 正文行 + 一块"图片"，模拟渲染中的页面 */
+/* 文档页：标题行 + 正文行 + 一块表格 + 一块"图片"，模拟渲染中的页面 */
 .mock-page { padding: 18px 20px 22px; }
 .ln { display: block; height: 8px; border-radius: 4px; background: #e8eef6; margin-bottom: 9px; }
 .ln-title { width: 46%; height: 12px; background: rgba(51, 112, 255, .4); }
@@ -326,22 +369,48 @@ body { margin: 0; background: #f4f7fc; font-family: system-ui, -apple-system, sa
   border-radius: 8px;
   background: linear-gradient(135deg, rgba(51, 112, 255, .16), rgba(8, 145, 178, .16)), #eef4fb;
 }
-/* 悬浮格式徽章：错落分布 + 轻浮动动画 */
-.float-badge {
-  position: absolute; padding: 5px 12px;
-  font-size: 11.5px; font-weight: 600; letter-spacing: .5px;
-  border-radius: 999px; color: #fff;
-  box-shadow: 0 6px 18px rgba(51, 65, 85, .25);
-  animation: floaty 4s ease-in-out infinite;
+/* 表格块：网格线 + 表头行，暗示表格类文档的行列预览 */
+.mock-table {
+  height: 58px; margin: 14px 0 12px;
+  border: 1px solid #e2e8f0; border-radius: 8px; overflow: hidden;
+  background-color: #fff;
+  background-image:
+    linear-gradient(to right, #eef2f8 1px, transparent 1px),
+    linear-gradient(to bottom, #eef2f8 1px, transparent 1px);
+  background-size: 38px 100%, 100% 19px;
 }
-.badge-blue   { background: #3370ff; left: -26px; top: 26%; animation-delay: 0s; }
-.badge-green  { background: #0e9f6e; right: -20px; top: 12%; animation-delay: .8s; }
-.badge-orange { background: #e8833a; left: -18px; bottom: 16%; animation-delay: 1.6s; }
-.badge-red    { background: #e5484d; right: -24px; bottom: 28%; animation-delay: 2.4s; }
-.badge-violet { background: #8b5cf6; right: 12%; top: -16px; animation-delay: 3.2s; }
+.mt-head { display: block; height: 19px; background: rgba(51, 112, 255, .1); border-bottom: 1px solid #e2e8f0; }
+/* 格式 dock：整列贴在窗口右侧沟槽里，不再各自分散漂浮、也不再压住窗口内容 */
+.fmt-dock {
+  position: absolute; right: 0; top: 50%;
+  transform: translateY(-50%);
+  display: flex; flex-direction: column; gap: 6px;
+  padding: 9px 8px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, .82);
+  border: 1px solid rgba(148, 163, 184, .28);
+  box-shadow: 0 16px 36px rgba(51, 65, 85, .14);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  animation: floaty 5s ease-in-out infinite;
+}
+/* 单枚标签：图标 + 扩展名一体，等宽对齐成一列 */
+.fmt-chip {
+  display: inline-flex; align-items: center; justify-content: flex-start; gap: 6px;
+  width: 78px; padding: 5px 8px;
+  border-radius: 8px; color: #fff;
+  font-size: 11.5px; font-weight: 600; letter-spacing: .4px;
+  box-shadow: 0 3px 8px rgba(51, 65, 85, .14);
+}
+.chip-ic { width: 13px; height: 13px; flex: none; opacity: .92; }
+.badge-blue   { background: #3370ff; }
+.badge-green  { background: #0e9f6e; }
+.badge-orange { background: #e8833a; }
+.badge-red    { background: #e5484d; }
+.badge-violet { background: #8b5cf6; }
 @keyframes floaty {
-  0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-7px); }
+  0%, 100% { transform: translateY(-50%); }
+  50% { transform: translateY(calc(-50% - 7px)); }
 }
 
 /* ===== 通用分节 ===== */
@@ -472,8 +541,9 @@ body { margin: 0; background: #f4f7fc; font-family: system-ui, -apple-system, sa
   .hero-copy { text-align: center; }
   .hero-sub { margin-left: auto; margin-right: auto; }
   .hero-actions { justify-content: center; }
-  /* 窄屏下徽章隐藏，避免溢出裁切 */
-  .float-badge { display: none; }
+  /* 窄屏下格式 dock 隐藏，避免溢出裁切 */
+  .hero-visual { padding-right: 0; }
+  .fmt-dock { display: none; }
   .steps { grid-template-columns: 1fr; }
   .step-arrow { display: none; }
   .fmt-grid { grid-template-columns: repeat(2, 1fr); }
