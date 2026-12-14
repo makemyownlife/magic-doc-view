@@ -109,7 +109,7 @@ function openPreviewDemo() {
               <span class="code-dot dot-r"></span>
               <span class="code-dot dot-y"></span>
               <span class="code-dot dot-g"></span>
-              <span class="mock-url">magic-doc-view/preview</span>
+              <span class="mock-url">magic-doc-view</span>
             </div>
             <div class="mock-toolbar">
               <span class="tb-ic">
