@@ -222,10 +222,10 @@ function openPreviewDemo() {
 
     <!-- ========== Demo Lab ========== -->
     <section id="demo" class="section demo-section">
-      <div class="demo-card">
-        <h2 class="demo-title">在线演示</h2>
-        <p class="demo-hint">粘贴任意文档地址（docx / xlsx / pptx / pdf / ofd），新窗口打开预览</p>
+      <h2 class="sec-title">在线演示</h2>
+      <p class="sec-sub">粘贴任意文档地址（docx / xlsx / pptx / pdf / ofd），新窗口打开预览</p>
 
+      <div class="demo-card">
         <form class="input-row" @submit.prevent="openPreviewDemo">
           <input
             v-model="inputUrl"
@@ -488,21 +488,13 @@ body { margin: 0; background: #f4f7fc; font-family: system-ui, -apple-system, sa
   max-width: none;
   background: linear-gradient(180deg, #eef4ff 0%, #f4f7fc 100%);
 }
+/* 标题沿用居中的分节标题，卡片只承载表单 */
 .demo-card {
-  max-width: 920px; margin: 0 auto; padding: 32px 40px 30px;
+  max-width: 920px; margin: 0 auto; padding: 24px 32px;
   background: #fff;
   border: 1px solid #e2e8f0; border-radius: 18px;
   box-shadow: 0 12px 36px rgba(51, 65, 85, .1);
 }
-/* 标题收进卡片当头部：左侧蓝色竖条 + 标题，与下面内容同属一块 */
-.demo-title {
-  display: flex; align-items: center; gap: 12px;
-  margin: 0 0 6px; font-size: 22px; text-align: left; color: #0f172a;
-}
-.demo-title::before {
-  content: ""; width: 5px; height: 20px; border-radius: 3px; background: #3370ff;
-}
-.demo-hint { margin: 0 0 18px; font-size: 13px; color: #64748b; }
 
 /* ===== Demo 表单 ===== */
 .input-row { display: flex; gap: 12px; }
@@ -552,8 +544,7 @@ body { margin: 0; background: #f4f7fc; font-family: system-ui, -apple-system, sa
 @media (max-width: 720px) {
   .hero { padding: 56px 5vw 56px; }
   .hero h1 { font-size: 26px; }
-  .demo-card { padding: 28px 22px; border-radius: 14px; }
-  .demo-title { font-size: 20px; }
+  .demo-card { padding: 22px 20px; border-radius: 14px; }
   .input-row { flex-direction: column; }
   .input-row button { padding: 14px; }
 }
