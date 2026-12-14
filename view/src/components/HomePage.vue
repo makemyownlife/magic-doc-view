@@ -83,8 +83,8 @@ function openPreviewDemo() {
           <p class="hero-kicker">Self-hosted · 开箱即用</p>
           <h1>开箱即用的<em>文档在线预览</em></h1>
           <p class="hero-sub">
-            统一的文件预览入口：提交文件链接，服务端转码为 PDF 并签发带签名的预览地址，
-            前端用 pdf.js 流式渲染。一个容器完成网关与转码，接入只需一个 URL。
+            Word、Excel、PPT、PDF、OFD 主流文档全支持：粘贴文件链接，浏览器打开即看，
+            无需下载、无需安装任何插件。部署一个服务，业务系统全部接入。
           </p>
           <div class="hero-actions">
             <a class="btn btn-primary" href="#demo">开始体验</a>
