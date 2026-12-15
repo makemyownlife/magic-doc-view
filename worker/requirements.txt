@@ -4,3 +4,5 @@ httpx>=0.27
 fastapi>=0.115
 uvicorn>=0.30
 python-multipart>=0.0.9
+# 老版 .xls 解析（excel_native 原生路线，当前仅测试验证，未接入转码链路）
+xlrd>=2.0
