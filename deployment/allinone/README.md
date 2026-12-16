@@ -19,6 +19,7 @@
 | `static/` | 预览页覆盖目录（镜像已内置 view 前端构建产物，需要整体替换时才用） |
 | `build.sh` | 构建镜像（`-p` 指定平台，`-s` 额外导出 tar） |
 | `start.sh` / `stop.sh` / `restart.sh` / `status.sh` / `log.sh` | 启停与查看 |
+| `cleanuselessimages.sh` | 清理无用镜像（悬空镜像 / 本部署旧版本镜像 / 构建缓存） |
 
 ## 容器内布局
 
@@ -81,6 +82,10 @@ vim config/worker.yaml
 ./status.sh
 ./log.sh
 ./stop.sh
+
+# 4. 磁盘清理（反复 build 会攒下大量 <none> 悬空镜像，每个近 1GB）
+./cleanuselessimages.sh -n    # 先看会删什么（dry-run，不动任何东西）
+./cleanuselessimages.sh       # 确认后清理悬空镜像
 ```
 
 ## 现场必须改的配置
@@ -193,3 +198,17 @@ docker load -i doc-view-allinone:1.0.0-amd64.tar
   `./stop.sh` 不会删除。转码产物不清理会持续占空间，按需定期清理 `data/preview/`。
 - **MySQL**：默认用 SQLite（零外部依赖）。需要 MySQL 时改 `config/gateway.yaml` 的
   `database.driver` 为 `mysql` 并补齐 `database.mysql` 段。
+- **磁盘清理**：反复 `./build.sh` 会攒下大量 `<none>` 悬空镜像（旧版本被新标签顶掉后的残留，
+  每个近 1GB），用 `./cleanuselessimages.sh` 清：
+
+  | 选项 | 作用 |
+  |---|---|
+  | （无） | 只清悬空镜像（`<none>`），最安全 |
+  | `-a` | 额外清本部署（`doc-view-allinone`）未被任何容器使用的旧版本镜像 |
+  | `-b` | 额外清构建缓存（`docker builder prune`） |
+  | `-f` | 连当前部署镜像也一起清（`-a` 时默认保留它，免得清完还得重新 build） |
+  | `-n` | dry-run，只打印将要清理的内容 |
+  | `-y` | 跳过确认直接执行 |
+
+  正在被任何容器（运行中或已停止）使用的镜像不会被删；其它项目的镜像
+  （mysql / redis / minio / kkfileview 等）也不会被动。
