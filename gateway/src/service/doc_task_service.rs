@@ -170,7 +170,7 @@ impl DocTaskService {
     }
 
     /// 取任务行 + 产物路径（流式下发用）：产物缺失时路径为 None，
-    /// 由调用方按 PDF 直通模式回源或返回 404
+    /// 由调用方按直通模式回源或返回 404
     pub async fn task_with_artifact(
         &self,
         task_id: &str,
@@ -178,7 +178,15 @@ impl DocTaskService {
         let model = self.repo.get_by_task_id(task_id).await?;
         Ok(match model {
             Some(m) => {
-                let artifact = self.resolve_artifact(&m).await;
+                // 无产物的直通行不查盘上产物：一律按回源模式取原文件。
+                // 同 URL 可能残留旧版本 xlsx 转码期的 {sha}.html 产物，若被捞出来
+                // 下发，前端会拿到 HTML 却按 &ext=xlsx 提示解析，直接报「非 zip 文件」
+                // （提示与下发判定一致：行上有 preview_path 才按产物走）
+                let artifact = if is_passthrough_task(&m) && m.preview_path.is_empty() {
+                    None
+                } else {
+                    self.resolve_artifact(&m).await
+                };
                 Some((m, artifact))
             }
             None => None,
@@ -238,8 +246,15 @@ impl DocTaskService {
         let preview_url = if model.status == doc_task::status::SUCCESS
             && (!model.preview_path.is_empty() || is_passthrough_task(model))
         {
-            // 按行判定直通：开关切换前后的旧行/新行各按实际管线给提示
-            Some(self.preview_url_with_hint(&model.task_id, &model.file_ext, is_passthrough_task(model)))
+            // 渲染提示与 files 端下发用同一判定：行上有 preview_path（转码产物）→
+            // 按 html/ofd 提示、下发盘上产物；行上无 preview_path 的直通行 →
+            // xlsx 提示 &ext=xlsx、files 端同判回源原文件（见 task_with_artifact）。
+            // 旧版本 xlsx 转码行带 preview_path，升级后仍按 HTML 复用，天然兼容
+            Some(self.preview_url_with_hint(
+                &model.task_id,
+                &model.file_ext,
+                is_passthrough_task(model) && model.preview_path.is_empty(),
+            ))
         } else {
             None
         };
