@@ -1,5 +1,9 @@
 # Excel HTML 预览实现方案
 
+> ⚠️ 2026-12 起 xlsx 改为直通 + 前端 Luckysheet 渲染（见
+> [docs/06](06-xlsx直通-Luckysheet前端渲染-实现方案.md)）。本方案仍适用于
+> xls/et 老格式与 `pdf_passthrough=off` 时回退转码的 xlsx。
+
 ## 结论
 
 xls/xlsx 不再走 LibreOffice → PDF（pdf.js 渲染），改为 LibreOffice → HTML：
