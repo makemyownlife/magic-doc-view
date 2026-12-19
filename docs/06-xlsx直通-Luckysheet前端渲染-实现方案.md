@@ -55,8 +55,11 @@ Linux 容器（allinone）会 404，拷贝时必须改名。许可见
   内存数百 MB。超大文件建议 `pdf_passthrough: "off"` 回退 HTML 链路
 - **公式缓存**：`forceCalculation: false` 下无缓存值的公式显示空/0（kkFileView 同款）；
   改 true 会全量重算拖慢大文件
-- **混部复用语义**：升级前的旧 xlsx 转码行（盘上有 `{sha}.html`）仍会被
-  `find_reusable` 复用且按 HTML 渲染——符合「产物优先」既有策略，`force: true` 逃生
+- **混部复用语义**：升级前的旧 xlsx 转码行（行上带 preview_path、盘上有
+  `{sha}.html`）仍会被 `find_reusable` 复用且按 HTML 渲染（提示 `&ext=html`）；
+  直通行（行上无产物）一律回源原文件、**不捞盘上遗留产物**——提示与下发用同一
+  判定（行上是否有 preview_path），否则会出现下发 HTML 却提示 xlsx 的错位
+  （前端报「非 zip 文件」）。旧 URL 想走新渲染传 `force: true` 重建任务
 - **redirect 模式**：源站直连浏览器，需允许直链并放行 CORS（与 PDF/OFD 直通同款已知边界）
 - proxy 模式透传上游 Content-Type，LuckyExcel 按 ArrayBuffer 读，不挑 Content-Type
 
@@ -66,4 +69,5 @@ Linux 容器（allinone）会 404，拷贝时必须改名。许可见
 2. 浏览器渲染：多 sheet 页签、行列标头、冻结窗格、合并单元格、条件格式、图表（验证 vue.js 改名）、中文文件名
 3. 只读：双击单元格不可编辑；`curl -H "Range: bytes=0-99" /api/doc/files/...` → 206
 4. 回退：`pdf_passthrough: "off"` 重启 → xlsx 走转码 `&ext=html`（旧行为回归）；xls/et 全程走转码
-5. 复用：同 URL 建两次返回同 task_id；升级前旧转码行同 URL 仍按 HTML 复用
+5. 复用：同 URL 建两次返回同 task_id；升级前旧转码行（带 preview_path）同 URL
+   仍按 HTML 复用（提示 html），`force: true` 重建为直通行走 Luckysheet
