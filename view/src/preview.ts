@@ -21,7 +21,8 @@ export interface PreviewContext {
   streamUrl: string
   /** mode=onestop 时的源文件地址，其余模式为空 */
   fileUrl: string
-  /** 产物类型提示（gateway 随 preview_url 附带的 ext 参数）：'html' 走 iframe 直嵌，空走 pdf.js viewer */
+  /** 渲染方式提示（gateway 随 preview_url 附带的 ext 参数）：
+   *  'html'/'ofd'/'xlsx' 走 iframe（直嵌地址或本地阅读器），空走 pdf.js viewer */
   fileExt: string
 }
 

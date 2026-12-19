@@ -1,8 +1,10 @@
 <script setup lang="ts">
 // 预览页：pdf.js 官方 viewer 渲染 PDF 产物（viewer 本地打包于 public/viewer/，内网可用）；
-// HTML 产物（xls/xlsx）走 iframe 直嵌流式地址（gateway 按 text/html 下发）；
+// HTML 产物（xls/et 及 off 模式回退转码的 xlsx）走 iframe 直嵌流式地址（gateway 按 text/html 下发）；
 // OFD 产物走 iframe 直嵌本地打包的 cnofd 阅读器（public/ofd/，kkFileView 同款，
-// 阅读器自己按 ?file= 拉流解析渲染，自带缩放/翻页/打印工具栏）
+// 阅读器自己按 ?file= 拉流解析渲染，自带缩放/翻页/打印工具栏）；
+// 直通 xlsx 原文件走 iframe 直嵌本地打包的 Luckysheet 阅读器（public/xlsx/，vendor 自
+// kkFileView，?file= 拉流解析渲染，只读；多 sheet 页签/行列标头内置）
 // 三种打开方式见 preview.ts：
 // - ?url=<文件地址>：一站式 —— 页面自建任务并轮询（AJAX），拿到流式地址后原地内嵌
 //   渲染，地址栏全程不变（业务系统嵌入 / 首页演示都走这条）
@@ -21,6 +23,8 @@ import { createTask, extFromPreviewUrl, pollTask, previewUrlToStreamUrl } from '
 const VIEWER_BASE = import.meta.env.DEV ? '/viewer/web/viewer.html' : '/static/viewer/web/viewer.html'
 // OFD 阅读器页地址（cnofd，vendor 自 kkFileView，自带 ?file= 拉流渲染）
 const OFD_VIEWER_BASE = import.meta.env.DEV ? '/ofd/index.html' : '/static/ofd/index.html'
+// xlsx 阅读器页地址（Luckysheet + LuckyExcel，vendor 自 kkFileView，?file= 拉流解析渲染）
+const XLSX_VIEWER_BASE = import.meta.env.DEV ? '/xlsx/index.html' : '/static/xlsx/index.html'
 // loading 动图（public/images/ 本地资源，dev 由 vite 服务；生产由 gateway /static 托管）
 const LOADING_GIF = import.meta.env.DEV ? '/images/loading.gif' : '/static/images/loading.gif'
 
@@ -114,13 +118,16 @@ onMounted(async () => {
     loading.value = false
     return
   }
-  // HTML 产物（xls/xlsx）：iframe 直接加载流式地址（gateway 按 text/html 下发）；
+  // HTML 产物（xls/et 及 off 回退转码的 xlsx）：iframe 直接加载流式地址（gateway 按 text/html 下发）；
   // OFD 产物：iframe 加载本地 cnofd 阅读器，由它按 file 参数自行拉流渲染；
+  // 直通 xlsx：iframe 加载本地 Luckysheet 阅读器，由它按 file 参数自行拉流解析渲染原文件；
   // 官方 viewer 要求 file 参数：相对路径按 viewer 页自身位置解析，这里统一给绝对地址
   const abs = new URL(streamUrl, window.location.origin).toString()
-  isHtml.value = ext === 'html' || ext === 'ofd'
+  isHtml.value = ext === 'html' || ext === 'ofd' || ext === 'xlsx'
   if (ext === 'ofd') {
     frameSrc.value = `${OFD_VIEWER_BASE}?file=${encodeURIComponent(abs)}`
+  } else if (ext === 'xlsx') {
+    frameSrc.value = `${XLSX_VIEWER_BASE}?file=${encodeURIComponent(abs)}`
   } else {
     frameSrc.value = isHtml.value ? abs : `${VIEWER_BASE}?file=${encodeURIComponent(abs)}`
   }

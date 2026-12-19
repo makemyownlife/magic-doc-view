@@ -91,8 +91,10 @@ export function previewUrlToStreamUrl(previewUrl: string): string {
   )
 }
 
-/** 从 preview_url 的查询串取 gateway 附带的产物类型提示（xls/xlsx 为 'html'，其余空）。
- *  ext 仅是渲染方式提示（iframe 直嵌 vs pdf.js viewer），不参与验签。 */
+/** 从 preview_url 的查询串取 gateway 附带的渲染方式提示：
+ *  直通 xlsx 为 'xlsx'（前端 Luckysheet 渲染原文件）、xls/et 及 off 回退转码为 'html'、
+ *  ofd 为 'ofd'，其余空（默认按 pdf.js viewer 渲染）。
+ *  ext 仅是渲染方式提示，不参与验签。 */
 export function extFromPreviewUrl(previewUrl: string): string {
   const u = new URL(previewUrl, API_BASE || window.location.origin)
   return u.searchParams.get('ext') ?? ''
