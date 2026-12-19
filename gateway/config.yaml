@@ -66,11 +66,13 @@ doc:
   transcode_queue: "docview:transcode:queue"   # 转码任务队列（gateway RPUSH → worker BLPOP）
   output_dir: "../worker/data/preview"         # 转码产物目录，与 worker 共享；本地联调 gateway cwd 为 gateway/，指到 worker 的产物目录
   allow_exts: [pdf, doc, docx, xls, xlsx, ppt, pptx, wps, et, dps, ofd]
-  # PDF 直通模式（产物不存在时 /api/doc/files 的回源方式）：
+  # 直通模式（产物不存在时 /api/doc/files 的回源方式），作用范围 PDF/OFD/XLSX：
   #   proxy    默认。gateway 流式反代源 URL：浏览器只见本服务地址，源站无需 CORS，签名全程有效
   #   redirect 302 跳源 URL：服务端零流量，但源地址暴露给浏览器，且源站必须放行 CORS（否则预览失败）
-  #   off      PDF 不直通，照常入转码队列（worker 下载落盘后本地下发）
-  # 直通开启时（proxy/redirect），PDF 任务不入转码队列，创建即 success
+  #   off      不直通，照常入转码队列（worker 下载落盘后本地下发）
+  # 直通开启时（proxy/redirect），PDF/OFD/XLSX 任务不入转码队列，创建即 success；
+  # xlsx 由前端 Luckysheet 渲染原文件（kkFileView 同款，见 docs/06），off 时 xlsx 回落
+  # LibreOffice → HTML 转码链路；xls/et 老格式始终走转码、不受本开关影响
   pdf_passthrough: "proxy"
   preview:
     sign_secret: "dev-only-secret-change-me"   # HMAC-SHA256 签名密钥，生产必须更换

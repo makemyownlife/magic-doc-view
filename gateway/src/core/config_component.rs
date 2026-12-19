@@ -325,8 +325,9 @@ pub struct Doc {
     /// 允许的源文件扩展名（小写，无点）
     #[serde(default = "default_doc_allow_exts")]
     pub allow_exts: Vec<String>,
-    /// PDF 直通模式：proxy（默认，gateway 流式反代源 URL）| redirect（302 跳源 URL）|
-    /// off（PDF 也走正常转码队列）。直通开启时 PDF 任务不入队，创建即 success
+    /// 直通模式（作用范围 PDF/OFD/XLSX）：proxy（默认，gateway 流式反代源 URL）|
+    /// redirect（302 跳源 URL）| off（也走正常转码队列）。直通开启时任务不入队，
+    /// 创建即 success；xlsx 由前端 Luckysheet 渲染原文件，off 时回落转码链路
     #[serde(default = "default_doc_pdf_passthrough")]
     pub pdf_passthrough: String,
     /// 预览地址签发配置

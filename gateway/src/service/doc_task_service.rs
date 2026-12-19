@@ -90,9 +90,9 @@ impl DocTaskService {
             .await
             .map_err(|e| (ErrorCodeConstants::INTERNAL_SERVER_ERROR.code, format!("任务入库失败: {e}")))?;
 
-        // 4. 直通（PDF/OFD）：不入转码队列，创建即 success（无产物，files 接口按
-        //    pdf_passthrough 模式反代/302 回源；OFD 由前端 ofd.js 纯前端渲染，
-        //    参考 kkFileView）。see config.doc.pdf_passthrough
+        // 4. 直通（PDF/OFD/XLSX）：不入转码队列，创建即 success（无产物，files 接口按
+        //    pdf_passthrough 模式反代/302 回源；OFD 由前端 cnofd、xlsx 由前端
+        //    Luckysheet+LuckyExcel 渲染原文件，均参考 kkFileView）。see config.doc.pdf_passthrough
         if self.doc.pdf_passthrough != "off" && is_passthrough_ext(&checked.file_ext) {
             if let Err(e) = self
                 .repo
@@ -105,7 +105,7 @@ impl DocTaskService {
             }
             log::info!("直通任务创建即成功: ext={} task_id={} url_sha256={}", checked.file_ext, task_id, sha);
             let preview_url =
-                Some(self.preview_url_with_hint(&task_id, &checked.file_ext));
+                Some(self.preview_url_with_hint(&task_id, &checked.file_ext, true));
             return Ok(CreateTaskRespDto {
                 task_id,
                 status: doc_task::status::SUCCESS.to_string(),
@@ -236,9 +236,10 @@ impl DocTaskService {
         }
 
         let preview_url = if model.status == doc_task::status::SUCCESS
-            && (!model.preview_path.is_empty() || is_pdf_passthrough(model))
+            && (!model.preview_path.is_empty() || is_passthrough_task(model))
         {
-            Some(self.preview_url_with_hint(&model.task_id, &model.file_ext))
+            // 按行判定直通：开关切换前后的旧行/新行各按实际管线给提示
+            Some(self.preview_url_with_hint(&model.task_id, &model.file_ext, is_passthrough_task(model)))
         } else {
             None
         };
@@ -264,7 +265,7 @@ impl DocTaskService {
             match model.status.as_str() {
                 doc_task::status::SUCCESS => {
                     // PDF 直通任务无盘上产物，success 即可复用（回源方式见 files 接口）
-                    if self.resolve_artifact(&model).await.is_some() || is_pdf_passthrough(&model) {
+                    if self.resolve_artifact(&model).await.is_some() || is_passthrough_task(&model) {
                         return Ok(Some(model));
                     }
                 }
@@ -295,14 +296,16 @@ impl DocTaskService {
     }
 }
 
-/// 直通扩展名：pdf 正常预览、ofd 由前端 ofd.js 渲染（参考 kkFileView），均无需服务端转码
+/// 直通扩展名：pdf 正常预览、ofd 由前端 cnofd 渲染、xlsx 由前端 Luckysheet+LuckyExcel
+/// 渲染（kkFileView 同款），均无需服务端转码。xls/et 是老格式（BIFF/WPS），
+/// LuckyExcel 不支持，仍走 LibreOffice → HTML 转码链路（见 docs/06）
 pub fn is_passthrough_ext(ext: &str) -> bool {
-    matches!(ext.to_ascii_lowercase().as_str(), "pdf" | "ofd")
+    matches!(ext.to_ascii_lowercase().as_str(), "pdf" | "ofd" | "xlsx")
 }
 
 /// 直通任务判定：success 且源文件是直通扩展名（无盘上产物，由 files 接口回源）。
 /// 注意 docx 等转码型任务永远不命中——它们 success 必有产物
-pub fn is_pdf_passthrough(model: &doc_task::Model) -> bool {
+pub fn is_passthrough_task(model: &doc_task::Model) -> bool {
     model.status == doc_task::status::SUCCESS && is_passthrough_ext(&model.file_ext)
 }
 
@@ -315,6 +318,9 @@ pub fn url_sha256(source_url: &str) -> String {
 }
 
 /// 产物扩展名：xls/xlsx/et 源转 HTML、ofd 原样直通（worker 同款规则），其余转 PDF
+///
+/// 只描述**盘上产物**扩展名（worker 契约，artifact_name/resolve_artifact 用），
+/// 与 preview_url 的渲染提示是两回事——xlsx 直通时不产 HTML，提示走 preview_hint_ext
 pub fn artifact_ext(file_ext: &str) -> &'static str {
     match file_ext.to_ascii_lowercase().as_str() {
         "xls" | "xlsx" | "et" => "html",
@@ -323,20 +329,38 @@ pub fn artifact_ext(file_ext: &str) -> &'static str {
     }
 }
 
+/// preview_url 的渲染提示 ext（不参与验签，仅提示前端渲染方式）：
+/// 直通 xlsx → "xlsx"（前端 Luckysheet 渲染原文件）；xls/et 及 off 模式
+/// 回退转码的 xlsx → "html"；ofd → "ofd"；其余（pdf/office 文档）无提示。
+/// passthrough 由调用方按任务实际管线传入——create_task 直通分支恒 true，
+/// 查询路径按行判定 is_passthrough_task（开关切换后旧行天然兼容）
+pub fn preview_hint_ext(file_ext: &str, passthrough: bool) -> Option<&'static str> {
+    if passthrough && file_ext.eq_ignore_ascii_case("xlsx") {
+        return Some("xlsx");
+    }
+    match artifact_ext(file_ext) {
+        "html" => Some("html"),
+        "ofd" => Some("ofd"),
+        _ => None,
+    }
+}
+
 impl DocTaskService {
-    /// 签发预览地址并按源类型附带渲染提示（xls/xlsx → &ext=html、ofd → &ext=ofd）。
+    /// 签发预览地址并按源类型附带渲染提示（直通 xlsx → &ext=xlsx、xls/xlsx/et 转码
+    /// 产物 → &ext=html、ofd → &ext=ofd）。
     /// 建任务（直通创建即 success）与查询两条路径都必须走这里——漏掉 ext 提示会让
     /// 前端按 pdf.js 渲染 OFD/HTML，首建任务即渲染失败、复用命中才恢复正常。
     /// ext 不参与验签（sign 只覆盖 task_id.expires），仅作渲染方式提示
-    fn preview_url_with_hint(&self, task_id: &str, file_ext: &str) -> String {
+    fn preview_url_with_hint(&self, task_id: &str, file_ext: &str, passthrough: bool) -> String {
         let url = preview_sign_service::issue_preview_url(
             &self.doc.preview.sign_secret,
             task_id,
             self.doc.preview.url_ttl_secs,
         );
-        match artifact_ext(file_ext) {
-            "html" => format!("{url}&ext=html"),
-            "ofd" => format!("{url}&ext=ofd"),
+        match preview_hint_ext(file_ext, passthrough) {
+            Some("html") => format!("{url}&ext=html"),
+            Some("ofd") => format!("{url}&ext=ofd"),
+            Some("xlsx") => format!("{url}&ext=xlsx"),
             _ => url,
         }
     }
@@ -411,7 +435,7 @@ mod tests {
     }
 
     #[test]
-    fn test_is_pdf_passthrough() {
+    fn test_is_passthrough_task() {
         let mk = |status: &str, ext: &str| doc_task::Model {
             id: 1,
             task_id: "t-1".into(),
@@ -426,16 +450,38 @@ mod tests {
             url_sha256: String::new(),
         };
         // PDF + success → 直通
-        assert!(is_pdf_passthrough(&mk("success", "pdf")));
+        assert!(is_passthrough_task(&mk("success", "pdf")));
         // OFD + success → 直通（前端 cnofd 渲染）
-        assert!(is_pdf_passthrough(&mk("success", "ofd")));
+        assert!(is_passthrough_task(&mk("success", "ofd")));
+        // XLSX + success → 直通（前端 Luckysheet 渲染原文件）
+        assert!(is_passthrough_task(&mk("success", "xlsx")));
+        assert!(is_passthrough_task(&mk("success", "XLSX")));
         // 扩展名大小写不敏感
-        assert!(is_pdf_passthrough(&mk("success", "PDF")));
-        // 非 pdf/ofd（转码型）success 必有产物，绝不命中直通
-        assert!(!is_pdf_passthrough(&mk("success", "docx")));
+        assert!(is_passthrough_task(&mk("success", "PDF")));
+        // xls/et 是老格式（LuckyExcel 不支持），success 也不直通，仍走转码
+        assert!(!is_passthrough_task(&mk("success", "xls")));
+        assert!(!is_passthrough_task(&mk("success", "et")));
+        // 非 pdf/ofd/xlsx（转码型）success 必有产物，绝不命中直通
+        assert!(!is_passthrough_task(&mk("success", "docx")));
         // 非 success 不命中
-        assert!(!is_pdf_passthrough(&mk("pending", "pdf")));
-        assert!(!is_pdf_passthrough(&mk("failed", "pdf")));
+        assert!(!is_passthrough_task(&mk("pending", "pdf")));
+        assert!(!is_passthrough_task(&mk("failed", "xlsx")));
+    }
+
+    #[test]
+    fn test_preview_hint_ext() {
+        // 直通 xlsx → 提示 xlsx（前端 Luckysheet 渲染原文件）
+        assert_eq!(preview_hint_ext("xlsx", true), Some("xlsx"));
+        assert_eq!(preview_hint_ext("XLSX", true), Some("xlsx"));
+        // off 模式回退转码的 xlsx → 产物是 HTML，提示 html
+        assert_eq!(preview_hint_ext("xlsx", false), Some("html"));
+        // xls/et 无论开关都走转码 → html
+        assert_eq!(preview_hint_ext("xls", true), Some("html"));
+        assert_eq!(preview_hint_ext("et", false), Some("html"));
+        // ofd → ofd；pdf / 其他 office 文档 → 无提示（前端默认按 pdf.js 渲染）
+        assert_eq!(preview_hint_ext("ofd", false), Some("ofd"));
+        assert_eq!(preview_hint_ext("pdf", true), None);
+        assert_eq!(preview_hint_ext("docx", false), None);
     }
 
     #[test]

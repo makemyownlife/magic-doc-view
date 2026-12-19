@@ -9,7 +9,10 @@ from component.office_component import OfficeComponent
 
 class ConverterFactory:
     OFFICE_EXTENSIONS = frozenset({"doc", "docx", "xls", "xlsx", "ppt", "pptx", "wps", "et", "dps"})
-    # 直通扩展名：pdf 正常预览、ofd 前端 ofd.js/cnofd 渲染（与 gateway is_passthrough_ext 对齐）
+    # 直通落盘扩展名：pdf 正常预览、ofd 前端 cnofd 渲染。注意与 gateway is_passthrough_ext
+    # 刻意不对称——gateway 侧直通扩展名还含 xlsx（前端 Luckysheet 渲染原文件，任务根本
+    # 不会进队列），但 pdf_passthrough=off 时 xlsx 仍会入队走 LibreOffice → HTML 转码，
+    # 此处不能加 xlsx，否则 off 模式下 xlsx 会错误地走落盘直通
     PASSTHROUGH_EXTENSIONS = frozenset({"pdf", "ofd"})
 
     def __init__(self, office: OfficeComponent):

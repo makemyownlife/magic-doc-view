@@ -255,15 +255,15 @@ pub async fn download_file(
         }
     };
 
-    // 产物缺失时：PDF 直通任务按 pdf_passthrough 模式回源（proxy 反代 / redirect 302）；
-    // 其余情况（转码型任务无产物 / 直通任务非 success）一律 404
+    // 产物缺失时：直通任务（PDF/OFD/XLSX）按 pdf_passthrough 模式回源
+    // （proxy 反代 / redirect 302）；其余情况（转码型任务无产物 / 直通任务非 success）一律 404
     let artifact = match artifact {
         Some(p) => p,
         None => {
-            if crate::service::doc_task_service::is_pdf_passthrough(&model) {
+            if crate::service::doc_task_service::is_passthrough_task(&model) {
                 return match state.doc_config.pdf_passthrough.as_str() {
                     "redirect" => {
-                        log::info!("task_id={task_id} PDF 直通 302 跳源");
+                        log::info!("task_id={task_id} 直通 302 跳源");
                         axum::response::Redirect::temporary(&model.source_url).into_response()
                     }
                     // proxy（默认）与未知值一律反代：源站无需 CORS，源地址不暴露

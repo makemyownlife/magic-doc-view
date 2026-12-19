@@ -40,12 +40,12 @@ src/
 | POST | `/api/doc/tasks` | 创建转码任务，请求 `{"file_url": "...", "force": false}`；限流 upload 场景（按客户端 IP）。同 URL 按 SHA-256 复用：命中返回原 task_id（已完成附带 `preview_url`），`force=true` 跳过复用强制重转 |
 | GET | `/api/doc/tasks/{task_id}` | 查询状态；非终态时读 worker 写的 Redis 状态并惰性回写 DB；success 返回 `preview_url` |
 | GET | `/preview/{task_id}?expires=&sign=` | 预览页（验签 → 内嵌 pdf.js 的 HTML） |
-| GET | `/api/doc/files/{task_id}?expires=&sign=` | PDF 流式下发（验签 → 按 DB 推导产物路径读取；支持单区间 Range/206） |
+| GET | `/api/doc/files/{task_id}?expires=&sign=` | 产物流式下发（验签 → 按 DB 推导产物路径读取；支持单区间 Range/206）。直通任务（PDF/OFD/XLSX，见 `doc.pdf_passthrough`）无盘上产物：产物缺失且任务直通时按模式回源——proxy 反代源 URL / redirect 302 跳源 |
 
 ### 转码结果复用（按 URL SHA-256 去重）
 
 - 建任务时对 `file_url`（trim 后原始串，不做规范化）算 SHA-256 存入 `doc_task.url_sha256`，产物文件名即 `{url_sha256}.pdf`
-- 建任务先查同 hash 的可复用任务：`success`（产物仍在盘上）直接返回原 task_id + 签发的 `preview_url`；在途（pending/transcoding，未超过 `doc.reuse.in_flight_ttl_secs`）挂靠等结果；`failed` 忽略、新建任务
+- 建任务先查同 hash 的可复用任务：`success`（产物仍在盘上，或直通任务本无产物）直接返回原 task_id + 签发的 `preview_url`；在途（pending/transcoding，未超过 `doc.reuse.in_flight_ttl_secs`）挂靠等结果；`failed` 忽略、新建任务
 - 产物定位由 gateway 侧列推导（hash 或 task_id），不采信 worker 回写的 `preview_path` 拼路径；worker 混部旧版本时靠 `{task_id}.pdf` 回退
 - 文件被原地更新后传 `force: true` 强制重转并覆盖旧产物
 
