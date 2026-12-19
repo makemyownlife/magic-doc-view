@@ -257,6 +257,21 @@
     function createLuckysheet(exportJson) {
       return new Promise(function (resolve, reject) {
         requestAnimationFrame(function () {
+          // 完成判定：hook 与网格挂载轮询双通道，谁先到都只生效一次——
+          // workbookCreateAfter 在部分工作簿（图片/图表较多）上不触发，
+          // 只靠 hook 会让 loading 遮罩永不消失；网格容器挂了子节点即已渲染
+          var settled = false;
+          var done = function () {
+            if (settled) return;
+            settled = true;
+            clearInterval(pollTimer);
+            resolve();
+          };
+          var pollTimer = setInterval(function () {
+            if (document.getElementById('luckysheet')?.children.length > 0) {
+              done();
+            }
+          }, 300);
           try {
             window.luckysheet.destroy();
             window.luckysheet.create({
@@ -281,11 +296,12 @@
               title: exportJson.info.name,
               hook: {
                 workbookCreateAfter: function () {
-                  resolve();
+                  done();
                 }
               }
             });
           } catch (error) {
+            clearInterval(pollTimer);
             reject(error);
           }
         });
