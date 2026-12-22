@@ -53,7 +53,7 @@ deployment/
 | minio | `minio` | 9000（S3）/ 9001（控制台） | alpine/minio:RELEASE.2025-10-15（.env 可改） | minioadmin / minioadmin |
 | gateway | `doc-view-gateway` | 8094 | doc-view-gateway:1.0.0-amd64 | — |
 | worker | `doc-view-worker` | 8095（HTTP 直转 + Swagger `/docs`） | doc-view-worker:1.0.0-arm64 | — |
-| allinone | `doc-view-allinone` | 8094 + 8095 | doc-view-allinone:1.0.0-arm64 | — |
+| allinone | `doc-view-allinone` | 8094（worker 8095 仅容器内回环，不对外） | doc-view-allinone:1.0.0-arm64 | — |
 
 > **容器名不可改**：gateway 的 `config/config.yaml` 和 worker 的 `config/config.yaml` 里数据库 / Redis 主机名写死了 `mysql` / `my-redis`，靠 `docview-shared` 网络按容器名解析。
 

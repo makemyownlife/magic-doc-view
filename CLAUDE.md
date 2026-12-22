@@ -17,7 +17,7 @@
 
 ## 快速指针
 
-- **端口**：gateway `8094`，健康检查 `/health`；worker HTTP 直转 `8095`（Swagger `/docs`）
+- **端口**：gateway `8094`，健康检查 `/health`；worker HTTP 直转 `8095`（Swagger `/docs`；allinone 形态下仅容器内回环监听，不映射宿主机）
 - **队列**：Redis `docview:transcode:queue`（gateway RPUSH）→ worker BLPOP；失败任务落 `docview:transcode:dead`
 - **PDF/OFD/XLSX 直通**：`doc.pdf_passthrough` 配置（默认 `proxy`）——PDF、OFD、XLSX 任务不入转码队列，创建即 success，无盘上产物，`/api/doc/files` 按模式回源：`proxy`=gateway 流式反代源 URL（源地址不暴露、源站无需 CORS）；`redirect`=302 跳源（零流量，但源 URL 暴露且源站需放行 CORS）；`off`=照常入队（worker 校验后落盘直通产物；xlsx 回落 LibreOffice → HTML 转码链路）。产物已存在时始终优先本地盘下发（含 Range）。OFD 与 XLSX 预览为纯前端渲染（kkFileView 同款）：preview_url 分别带 `&ext=ofd` / `&ext=xlsx` 提示，预览页 iframe 直嵌本地打包的阅读器——OFD 用 cnofd（[view/public/ofd/](view/public/ofd/)，自带缩放/翻页/打印），XLSX 用 Luckysheet+LuckyExcel（[view/public/xlsx/](view/public/xlsx/)，只读，多 sheet 页签/行列标头内置，xls/et 老格式不走此路线），阅读器均 vendor 自 references/kkFileView、按 `?file=` 自行拉流（见 [docs/06](docs/06-xlsx直通-Luckysheet前端渲染-实现方案.md)）
 - **调用方签名认证**：`/api/doc/tasks` 建任务/查任务需带 `clientId`/`timestamp`/`signature` 三头（douyin-assistant 同款，`Base64(HMAC-SHA256(clientId+timestamp, secret))`）；配置在 gateway `auth` 段与 [view/.env.*](view/.env.development)，**删除 auth 段即不启用**；`/preview` 与流式接口走各自的资源级验签
@@ -39,7 +39,7 @@
 
 ```bash
 cd deployment/allinone
-./build.sh && ./restart.sh    # 改后端/整链路测试：重烤镜像并重启（gateway 8094，worker 8095）
+./build.sh && ./restart.sh    # 改后端/整链路测试：重烤镜像并重启（对外仅 gateway 8094，worker 8095 仅容器内）
 ./log.sh                      # 跟踪容器日志；./stop.sh 停止
 ```
 

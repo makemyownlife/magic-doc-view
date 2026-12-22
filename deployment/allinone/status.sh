@@ -32,16 +32,19 @@ echo -e "\n${YELLOW}网络信息:${NC}"
 docker network ls | grep docview-shared || echo "未找到 docview-shared 网络"
 
 echo -e "\n${YELLOW}接口探活:${NC}"
-# gateway 健康检查在 /health，worker 在 /api/v1/health
-for probe in "8094:/health" "8095:/api/v1/health"; do
-    port="${probe%%:*}"
-    path="${probe#*:}"
-    code=$(curl -s -o /dev/null -w "%{http_code}" "http://127.0.0.1:${port}${path}" 2>/dev/null)
-    if [ "$code" = "200" ]; then
-        echo -e "  ${port}${path}: ${GREEN}200 OK${NC}"
-    else
-        echo -e "  ${port}${path}: ${YELLOW}HTTP ${code:-无响应}${NC}"
-    fi
-done
+# gateway 从宿主机探（/health），顺带验证 8094 端口映射是通的
+code=$(curl -s -o /dev/null -w "%{http_code}" "http://127.0.0.1:8094/health" 2>/dev/null)
+if [ "$code" = "200" ]; then
+    echo -e "  8094/health: ${GREEN}200 OK${NC}"
+else
+    echo -e "  8094/health: ${YELLOW}HTTP ${code:-无响应}${NC}"
+fi
+# worker 的 8095 只在容器内回环监听（不映射到宿主机），借镜像内的探活脚本从容器里探
+# （脚本同时探 gateway 与 worker，任一失败退出码非 0）
+if docker exec doc-view-allinone python /app/healthcheck.py >/dev/null 2>&1; then
+    echo -e "  容器内 worker /api/v1/health: ${GREEN}200 OK${NC}"
+else
+    echo -e "  容器内 worker /api/v1/health: ${YELLOW}无响应${NC}"
+fi
 
 echo -e "\n${BLUE}========================================${NC}\n"

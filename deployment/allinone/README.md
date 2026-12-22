@@ -1,7 +1,8 @@
 # allinone：单容器一体化部署
 
 把 **gateway**（Rust，对外 API）与 **worker**（Python + LibreOffice，文档转码）打进同一个镜像、
-跑在同一个容器里。对外只暴露两个端口，Redis 作为外部依赖。
+跑在同一个容器里。对外只暴露 gateway 的 8094 一个端口（worker 的 8095 仅容器内回环监听），
+Redis 作为外部依赖。
 
 适用场景：企业现场只想要"一个部署包 + 一个 Redis"，不想分别维护 gateway / worker 两套镜像、
 两套配置、两组启停脚本。
@@ -58,10 +59,14 @@ gateway 与 worker **不互相发起 HTTP 调用**，只通过两个渠道协作
 
 ## 端口
 
-| 端口 | 进程 | 内容 |
-|---|---|---|
-| 8094 | gateway | `/health`、`/api/doc/tasks`、`/preview/{id}`、`/api/doc/files/{id}` |
-| 8095 | worker | HTTP 直转 `/api/v1/convert`、Swagger `/docs` |
+| 端口 | 进程 | 内容 | 是否映射到宿主机 |
+|---|---|---|---|
+| 8094 | gateway | `/health`、`/api/doc/tasks`、`/preview/{id}`、`/api/doc/files/{id}` | 是（唯一对外端口） |
+| 8095 | worker | HTTP 直转 `/api/v1/convert`、Swagger `/docs` | **否**：`http.host` 为 `127.0.0.1`，仅容器内回环 |
+
+worker 的 8095 有意不对宿主机和 `docview-shared` 网络开放：gateway 与前端都不调它，
+只有容器内 healthcheck 走 `127.0.0.1` 探活。确需从宿主机调直转接口时，把
+`config/worker.yaml` 的 `http.host` 改为 `0.0.0.0` 并在 `docker-compose.yml` 加回 `8095:8095`。
 
 ## 快速开始
 
@@ -181,8 +186,9 @@ docker load -i doc-view-allinone:1.0.0-amd64.tar
 
 - **进程守护**：`entrypoint.sh` 起 worker 与 gateway 两个子进程，任一异常退出就杀掉另一个、
   容器整体退出（exit 1），由 compose 的 `restart: unless-stopped` 拉起，避免半死不活的状态。
-- **健康检查**：compose healthcheck 用 `healthcheck.py` 同时探活 gateway（8094 `/health`）与
-  worker（8095 `/api/v1/health`），`docker ps` 的 STATUS 列可直接看出两个进程是否都活着。
+- **健康检查**：compose healthcheck 在容器内用 `healthcheck.py` 同时探活 gateway（8094 `/health`）与
+  worker（8095 `/api/v1/health`，走 127.0.0.1 回环，不依赖端口映射），`docker ps` 的 STATUS 列
+  可直接看出两个进程是否都活着。
 - **Redis 探活**：容器启动前会按 worker 配置 ping Redis，连不上就重试
   （`REDIS_WAIT_SECONDS` 默认 180 秒）后退出。这样"Redis 没起来"表现为容器启动失败，
   而不是 worker 静默降级成"只跑 HTTP 直转、不消费队列"。

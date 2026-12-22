@@ -2,8 +2,8 @@
 # allinone 容器入口：探活 Redis → 启动 worker 与 gateway → 互为守护。
 #
 # 进程模型：
-#   worker  —— 队列消费 + HTTP 直转（8095），cwd = /app/worker
-#   gateway —— 对外 API（8094），cwd = /app/gateway
+#   worker  —— 队列消费 + HTTP 直转（8095，仅容器内回环，不对外），cwd = /app/worker
+#   gateway —— 对外 API（8094，唯一映射到宿主机的端口），cwd = /app/gateway
 # 两个进程不互相调用，只通过 Redis 队列和共享产物目录 /data/preview 协作。
 #
 # 守护策略：任一子进程异常退出 → 转发 TERM 给另一个 → 容器整体退出（exit 1）

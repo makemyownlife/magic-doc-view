@@ -151,6 +151,7 @@ RUN mkdir -p /app/gateway/static /app/gateway/logs /app/gateway/data \
              /app/worker/logs /app/worker/tmp \
              /data/preview
 
-EXPOSE 8094 8095
+# 只开放 gateway 8094；worker 8095 仅容器内回环（config/worker.yaml http.host=127.0.0.1），不对外
+EXPOSE 8094
 
 CMD ["/app/entrypoint.sh"]

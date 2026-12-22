@@ -62,7 +62,7 @@ open "http://127.0.0.1:8094<preview_url>"
 本地测试统一走 allinone 容器（gateway + worker 同容器，前端由镜像 view-builder 阶段从 view/ 源码烤入）：
 
 ```bash
-# 整链路 / 后端测试：重烤镜像并重启（gateway 8094，worker 8095）
+# 整链路 / 后端测试：重烤镜像并重启（对外仅 gateway 8094，worker 8095 仅容器内）
 cd deployment/allinone
 ./build.sh && ./restart.sh
 

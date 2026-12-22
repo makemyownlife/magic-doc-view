@@ -1,6 +1,7 @@
 services:
   doc-view-allinone:
-    # 单容器同时跑 gateway（8094）与 worker（8095），Redis 为外部依赖
+    # 单容器同时跑 gateway（8094）与 worker（8095），Redis 为外部依赖。
+    # 对外只开放 gateway 8094；worker 的 8095 不映射到宿主机（见下方 ports）
     image: doc-view-allinone:${IMAGE_VERSION:-1.0.0}-${PLATFORM_TAG:-arm64}
 
     container_name: doc-view-allinone
@@ -19,8 +20,8 @@ services:
     ports:
       # gateway 对外 API（/health、/api/doc/*、/preview/*）
       - "8094:8094"
-      # worker HTTP 直转接口 + Swagger（/docs）
-      - "8095:8095"
+      # worker 的 8095（HTTP 直转 + Swagger）有意不映射：gateway 与前端都不调它，
+      # 容器内 healthcheck 走 127.0.0.1；worker 侧配置也已只绑回环（config/worker.yaml http.host）
 
     environment:
       - TZ=Asia/Shanghai

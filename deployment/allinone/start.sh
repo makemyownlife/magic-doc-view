@@ -80,7 +80,7 @@ echo -e "${GREEN}========================================${NC}\n"
 
 echo -e "容器名:   ${BLUE}doc-view-allinone${NC}"
 echo -e "gateway:  ${BLUE}http://localhost:8094${NC}（健康检查 ${BLUE}/health${NC}）"
-echo -e "worker:   ${BLUE}http://localhost:8095${NC}（直转接口 ${BLUE}/docs${NC}）"
+echo -e "worker:   8095 仅容器内回环监听，未映射到宿主机（探活见 ${YELLOW}./status.sh${NC}）"
 echo -e "查看日志: ${YELLOW}./log.sh${NC}"
 echo -e "停止服务: ${YELLOW}./stop.sh${NC}"
 echo -e "重启服务: ${YELLOW}./restart.sh${NC}\n"

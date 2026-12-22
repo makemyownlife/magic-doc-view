@@ -45,7 +45,8 @@ transcode:
 
 # HTTP 直转接口（上传文档 → 同步转 PDF → 下载，不经队列；Swagger 见 /docs）
 http:
-  host: "0.0.0.0"       # 容器内必须监听 0.0.0.0，端口经 compose 映射到宿主机
+  host: "127.0.0.1"     # allinone 不对外暴露 8095：只绑容器内回环，宿主机与 docview-shared 网络均不可达，
+                        # 仅供容器内 healthcheck 探活。确需对外直转时改为 0.0.0.0 并在 compose 加回 8095 映射
   port: 8095
   enabled: true
   upload_max_mb: 50
