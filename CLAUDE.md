@@ -8,7 +8,7 @@
 
 | 想了解 | 去看 |
 |--------|------|
-| 项目总览、任务流转、本地开发 | [README.md](README.md) |
+| 项目总览、演示流程（README 只保留快速开始，模块结构 / API / 验收 / 本地开发已移出） | [README.md](README.md) |
 | gateway 架构（分层、core 组件、分层职责） | [gateway/README.md](gateway/README.md) |
 | worker 架构（消费循环、转码 TODO） | [worker/README.md](worker/README.md) |
 | 服务器部署（Docker 编排、启停脚本） | [deployment/README.md](deployment/README.md) |
